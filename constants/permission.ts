@@ -15,6 +15,8 @@ export const PERMISSIONS_CODES = {
   ROLES: 'p-roles',
   USERS: 'p-users',
   SETTINGS: 'p-settings',
+  BUSINESS_PARTNERS: 'p-business-partners',
+  ITEMS: 'p-items',
   TEST: 'p-test'
 } as const
 
@@ -45,5 +47,23 @@ export const DEFAULT_PERMISSIONS: PermissionCreateManyInput[] = [
     parentCode: null,
     isSystem: true,
     allowedActions: ['view', 'create', 'edit', 'delete', 'restore', 'export']
+  },
+  {
+    code: PERMISSIONS_CODES['BUSINESS_PARTNERS'],
+    name: 'Business Partners',
+    description: 'SAP Business Partners Module',
+    isParent: false,
+    parentCode: null,
+    isSystem: true,
+    allowedActions: ['view', 'create', 'edit', 'delete', 'export']
+  },
+  {
+    code: PERMISSIONS_CODES['ITEMS'],
+    name: 'Items',
+    description: 'SAP Items Module',
+    isParent: false,
+    parentCode: null,
+    isSystem: true,
+    allowedActions: ['view', 'create', 'edit', 'delete', 'export']
   }
 ]
