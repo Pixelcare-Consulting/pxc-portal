@@ -1,6 +1,7 @@
 import { z } from 'zod'
 
 import { toUsername } from '@/lib/user'
+import { employeeProfileRowSchema } from '@/schema/user-employee-profile'
 
 export const userFormSchema = z
   .object({
@@ -25,7 +26,8 @@ export const userFormSchema = z
     newPassword: z.string().nullish(),
     newConfirmPassword: z.string().nullish(),
     isForceToChangePassword: z.boolean().nullish(),
-    isLocked: z.boolean().nullish()
+    isLocked: z.boolean().nullish(),
+    employeeProfiles: z.array(employeeProfileRowSchema)
   })
   .refine(
     (formObj) => {

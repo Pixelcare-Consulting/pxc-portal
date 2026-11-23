@@ -20,12 +20,43 @@ import { auth } from '@/lib/auth'
 import { buildAbilityFor } from '@/lib/rbac'
 import { SUPER_USER_ROLE_KEY } from '@/constants/role'
 import { toFullName } from '@/lib/user'
+import { findEmployeeProfileRowError } from '@/actions/user-employee-profile'
+import { EmployeeProfileRow } from '@/schema/user-employee-profile'
 
 const COMMON_USER_INCLUDE = {
   role: true
 } satisfies Prisma.UserInclude
 
 export type UserWithInclude = Prisma.UserGetPayload<{ include: typeof COMMON_USER_INCLUDE }>
+
+//* the form and view also need the employee per company
+const USER_DETAIL_INCLUDE = {
+  ...COMMON_USER_INCLUDE,
+  employeeProfiles: {
+    select: { dbCode: true, employeeCode: true, employeeName: true, sapDatabase: { select: { name: true, order: true } } },
+    orderBy: [{ sapDatabase: { order: 'asc' } }, { sapDatabase: { name: 'asc' } }]
+  }
+} satisfies Prisma.UserInclude
+
+//* one link per user and company, an empty code removes it
+async function saveEmployeeProfiles(tx: Prisma.TransactionClient, userCode: number, rows: EmployeeProfileRow[], actorCode: number) {
+  for (const row of rows) {
+    const where = { userCode, dbCode: row.dbCode }
+
+    if (!row.employeeCode) {
+      await tx.userEmployeeProfile.deleteMany({ where })
+      continue
+    }
+
+    const fields = { employeeCode: row.employeeCode, employeeName: row.employeeName ?? '', updatedBy: actorCode }
+
+    await tx.userEmployeeProfile.upsert({
+      where: { userCode_dbCode: where },
+      create: { ...where, ...fields, createdBy: actorCode },
+      update: fields
+    })
+  }
+}
 
 export async function getUsers(roleKeys?: string[]) {
   try {
@@ -57,6 +88,7 @@ export async function getCurrentUserWithAbility() {
     roleName,
     roleCode,
     roleKey,
+    dbCode: session.session.dbCode ?? null,
     ability: buildAbilityFor({ roleKey: roleKey, rolePermissions: roleKey === SUPER_USER_ROLE_KEY ? [] : rolePermissions })
   }
 }
@@ -157,7 +189,7 @@ export async function getUserByCode(code?: number | null) {
 
   try {
     //* a soft-deleted user must be restored before they can be viewed or edited again
-    return db.user.findUnique({ where: { code, deletedAt: null }, include: COMMON_USER_INCLUDE })
+    return db.user.findUnique({ where: { code, deletedAt: null }, include: USER_DETAIL_INCLUDE })
   } catch (err: any) {
     logger.error(err, '[GET_USER_BY_CODE_ERROR]:')
     return null
@@ -173,12 +205,26 @@ export const upsertUser = action
   .use(authenticationMiddleware)
   .inputSchema(userFormSchema)
   .action(async ({ ctx, parsedInput }) => {
-    const { code, password, confirmPassword, newPassword, newConfirmPassword, roleKey, isForceToChangePassword, isLocked, ...data } =
-      parsedInput
+    const {
+      code,
+      password,
+      confirmPassword,
+      newPassword,
+      newConfirmPassword,
+      roleKey,
+      isForceToChangePassword,
+      isLocked,
+      employeeProfiles,
+      ...data
+    } = parsedInput
     const { userCode } = ctx
     const actionTag = 'UPSERT_USER'
 
     try {
+      //* every row must be an active company, listed once
+      const profileError = await findEmployeeProfileRowError(employeeProfiles.map((row) => row.dbCode))
+      if (profileError) return { status: 400, error: true, message: profileError, action: actionTag }
+
       const [existingUsername, existingEmail] = await Promise.all([
         db.user.findFirst({
           where: {
@@ -248,6 +294,8 @@ export const upsertUser = action
           //! revoke the EDITED user's sessions, not the caller's, revokeOtherSessions reads the admin's own cookies
           if (shouldRevokeSessions) await tx.authSession.deleteMany({ where: { userId: result.id } })
 
+          await saveEmployeeProfiles(tx, result.code, employeeProfiles, userCode)
+
           return result
         })
 
@@ -281,6 +329,8 @@ export const upsertUser = action
             password: hashedPassword
           }
         })
+
+        await saveEmployeeProfiles(tx, user.code, employeeProfiles, userCode)
 
         return user
       })
