@@ -5,7 +5,9 @@ import {
   SapCollection,
   SapCountry,
   SapCurrency,
+  SapDepartment,
   SapDocumentTypeParams,
+  SapEmployee,
   SapItem,
   SapItemBody,
   SapItemGroup,
@@ -84,6 +86,10 @@ export const SAP_ENDPOINTS = {
   'items.update': endpoint<undefined, SapItemBody, ItemCodeParams>({ method: 'PATCH', path: (p) => `Items(${sapKey(p.itemCode)})` }),
   'items.delete': endpoint<undefined, undefined, ItemCodeParams>({ method: 'DELETE', path: (p) => `Items(${sapKey(p.itemCode)})` }),
 
+  //* employees
+  'employees.list': endpoint<SapCollection<SapEmployee>>({ method: 'GET', path: 'EmployeesInfo' }),
+  'employees.count': endpoint<number>({ method: 'GET', path: 'EmployeesInfo/$count' }),
+
   //* numbering series
   'series.default': endpoint<SapSeries, SapDocumentTypeParams>({ method: 'POST', path: 'SeriesService_GetDefaultSeries' }),
   'series.list': endpoint<SapCollection<SapSeries>, SapDocumentTypeParams>({ method: 'POST', path: 'SeriesService_GetDocumentSeries' }),
@@ -96,7 +102,8 @@ export const SAP_ENDPOINTS = {
   'states.list': endpoint<SapCollection<SapState>>({ method: 'GET', path: 'States', headers: NO_PAGING }),
   'itemGroups.list': endpoint<SapCollection<SapItemGroup>>({ method: 'GET', path: 'ItemGroups', headers: NO_PAGING }),
   'manufacturers.list': endpoint<SapCollection<SapManufacturer>>({ method: 'GET', path: 'Manufacturers', headers: NO_PAGING }),
-  'vatGroups.list': endpoint<SapCollection<SapVatGroup>>({ method: 'GET', path: 'VatGroups', headers: NO_PAGING })
+  'vatGroups.list': endpoint<SapCollection<SapVatGroup>>({ method: 'GET', path: 'VatGroups', headers: NO_PAGING }),
+  'departments.list': endpoint<SapCollection<SapDepartment>>({ method: 'GET', path: 'Departments', headers: NO_PAGING })
 }
 
 export type SapEndpoints = typeof SAP_ENDPOINTS

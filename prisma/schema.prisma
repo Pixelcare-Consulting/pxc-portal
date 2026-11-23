@@ -38,6 +38,7 @@ model User {
     sessions                AuthSession[]
     accounts                Account[]
     uploadedFileAttachments FileAttachment[] @relation(name: "UploadedFileAttachments")
+    employeeProfiles        UserEmployeeProfile[]
 
     @@index([roleCode])
     @@index([deletedAt])
@@ -235,8 +236,29 @@ model SapDatabase {
 
     createdAt        DateTime          @default(now())
     updatedAt        DateTime          @default(now()) @updatedAt
-    sapSession       SapSession?
-    roleSapDatabases RoleSapDatabase[]
+    sapSession           SapSession?
+    roleSapDatabases     RoleSapDatabase[]
+    userEmployeeProfiles UserEmployeeProfile[]
+}
+
+//* the user's sap employee in one database, an empty pick deletes the row
+model UserEmployeeProfile {
+    id           String @id @default(cuid())
+    userCode     Int
+    dbCode       String
+    employeeCode String //* sap EmployeesInfo.EmployeeCode
+    employeeName String //* name when picked, so views skip sap
+
+    createdAt DateTime @default(now())
+    updatedAt DateTime @default(now()) @updatedAt
+    createdBy Int?
+    updatedBy Int?
+
+    user        User        @relation(fields: [userCode], references: [code], onUpdate: Cascade, onDelete: Cascade)
+    sapDatabase SapDatabase @relation(fields: [dbCode], references: [dbCode], onUpdate: Cascade, onDelete: Cascade)
+
+    @@unique([userCode, dbCode])
+    @@index([dbCode])
 }
 
 model SapSession {

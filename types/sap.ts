@@ -132,5 +132,16 @@ export type SapItemGroup = { Number: number; GroupName: string }
 export type SapManufacturer = { Code: number; ManufacturerName: string }
 export type SapVatGroup = { Code: string; Name: string; Category: string; Inactive: SapYesNo }
 
+export type SapEmployee = {
+  EmployeeID: number
+  EmployeeCode: string | null
+  FirstName: string | null
+  LastName: string | null
+  Department: number | null
+  Active?: SapYesNo
+}
+
+export type SapDepartment = { Code: number; Name: string; Description?: string | null }
+
 //* object code 2 is business partners, the sub type picks customer, vendor or lead
 export type SapDocumentTypeParams = { DocumentTypeParams: { Document: string; DocumentSubType?: string } }
