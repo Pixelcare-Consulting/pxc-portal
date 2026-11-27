@@ -333,6 +333,19 @@ export default function UserForm({ pageMetaData, user, currentDbCode }: UserForm
 
                 <Column>
                   <Separator className='mt-3 mb-4' />
+                  <ReadOnlyFieldHeader title='Employee Profile' description='SAP employee linked to this user, per company' />
+                </Column>
+
+                <Column>
+                  <EmployeeProfileSection
+                    companies={employeeProfileCompanies.data}
+                    currentDbCode={currentDbCode}
+                    isLoading={employeeProfileCompanies.isLoading}
+                  />
+                </Column>
+
+                <Column>
+                  <Separator className='mt-3 mb-4' />
                   <ReadOnlyFieldHeader title='Settings' description="Configure the user's setting" />
                 </Column>
 
@@ -364,19 +377,6 @@ export default function UserForm({ pageMetaData, user, currentDbCode }: UserForm
                     label='Locked'
                     layout='choice-card'
                     description='Locked user cannot sign in'
-                  />
-                </Column>
-
-                <Column>
-                  <Separator className='mt-3 mb-4' />
-                  <ReadOnlyFieldHeader title='Employee Profile' description='SAP employee linked to this user, per company' />
-                </Column>
-
-                <Column>
-                  <EmployeeProfileSection
-                    companies={employeeProfileCompanies.data}
-                    currentDbCode={currentDbCode}
-                    isLoading={employeeProfileCompanies.isLoading}
                   />
                 </Column>
               </Row>

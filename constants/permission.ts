@@ -17,6 +17,7 @@ export const PERMISSIONS_CODES = {
   SETTINGS: 'p-settings',
   BUSINESS_PARTNERS: 'p-business-partners',
   ITEMS: 'p-items',
+  SALES_QUOTATIONS: 'p-sales-quotations',
   TEST: 'p-test'
 } as const
 
@@ -65,5 +66,14 @@ export const DEFAULT_PERMISSIONS: PermissionCreateManyInput[] = [
     parentCode: null,
     isSystem: true,
     allowedActions: ['view', 'create', 'edit', 'delete', 'export']
+  },
+  {
+    code: PERMISSIONS_CODES['SALES_QUOTATIONS'],
+    name: 'Sales Quotations',
+    description: 'SAP Sales Quotations Module',
+    isParent: false,
+    parentCode: null,
+    isSystem: true,
+    allowedActions: ['view', 'create', 'edit', 'export']
   }
 ]

@@ -1,4 +1,6 @@
 export const REQUEST_TIMEOUT = 30_000 //* 30 seconds
+export const SAP_UNREACHABLE_COOLDOWN = 15_000 //* after a call gets no answer, calls fail at once for this long
+export const SAP_UNREACHABLE_CODE = 'SAP_UNREACHABLE' //* the code those fast failures carry
 export const SESSION_TIMEOUT = 30 * 60 * 1000 //* fallback when sap does not report one
 export const EXPIRY_BUFFER = 60 * 1000 //* treat a session as expired a minute early
 

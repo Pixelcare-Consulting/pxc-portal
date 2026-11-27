@@ -8,10 +8,13 @@ import {
   SapDepartment,
   SapDocumentTypeParams,
   SapEmployee,
+  SapGLAccount,
   SapItem,
   SapItemBody,
   SapItemGroup,
   SapManufacturer,
+  SapQuotation,
+  SapQuotationBody,
   SapSalesPerson,
   SapSeries,
   SapState,
@@ -52,6 +55,7 @@ export function sapKey(value: string) {
 
 type CardCodeParams = { cardCode: string }
 type ItemCodeParams = { itemCode: string }
+type DocEntryParams = { docEntry: number }
 
 const NO_PAGING = { Prefer: SAP_NO_PAGINATION }
 
@@ -59,6 +63,11 @@ const NO_PAGING = { Prefer: SAP_NO_PAGINATION }
 
 export const SAP_ENDPOINTS = {
   'company.info': endpoint<unknown>({ method: 'POST', path: 'CompanyService_GetCompanyInfo' }),
+  //* local and system currency live here, not in company info
+  'company.adminInfo': endpoint<{ LocalCurrency?: string | null; SystemCurrency?: string | null }>({
+    method: 'POST',
+    path: 'CompanyService_GetAdminInfo'
+  }),
 
   //* business partners
   'bp.list': endpoint<SapCollection<SapBusinessPartner>>({ method: 'GET', path: 'BusinessPartners' }),
@@ -85,6 +94,21 @@ export const SAP_ENDPOINTS = {
   'items.create': endpoint<SapItem, SapItemBody>({ method: 'POST', path: 'Items' }),
   'items.update': endpoint<undefined, SapItemBody, ItemCodeParams>({ method: 'PATCH', path: (p) => `Items(${sapKey(p.itemCode)})` }),
   'items.delete': endpoint<undefined, undefined, ItemCodeParams>({ method: 'DELETE', path: (p) => `Items(${sapKey(p.itemCode)})` }),
+
+  //* sales quotations
+  'quotations.list': endpoint<SapCollection<SapQuotation>>({ method: 'GET', path: 'Quotations' }),
+  'quotations.count': endpoint<number>({ method: 'GET', path: 'Quotations/$count' }),
+  'quotations.get': endpoint<SapQuotation, undefined, DocEntryParams>({ method: 'GET', path: (p) => `Quotations(${p.docEntry})` }),
+  'quotations.create': endpoint<SapQuotation, SapQuotationBody>({ method: 'POST', path: 'Quotations' }),
+  'quotations.update': endpoint<undefined, SapQuotationBody, DocEntryParams>({
+    method: 'PATCH',
+    path: (p) => `Quotations(${p.docEntry})`,
+    headers: { 'B1S-ReplaceCollectionsOnPatch': 'true' }
+  }),
+
+  //* g/l accounts, paged since a chart can be large
+  'accounts.list': endpoint<SapCollection<SapGLAccount>>({ method: 'GET', path: 'ChartOfAccounts' }),
+  'accounts.count': endpoint<number>({ method: 'GET', path: 'ChartOfAccounts/$count' }),
 
   //* employees
   'employees.list': endpoint<SapCollection<SapEmployee>>({ method: 'GET', path: 'EmployeesInfo' }),

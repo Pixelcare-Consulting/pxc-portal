@@ -1,5 +1,6 @@
 import { SapResult, SapYesNo } from '@/types/sap'
 import { formatDate } from '@/lib/utils'
+import { SAP_UNREACHABLE_CODE } from '@/constants/sap'
 
 //* value helpers shared by every sap module, the form uses booleans and blanks, sap uses tYES/tNO and null
 
@@ -59,4 +60,9 @@ export function decodeCodeParam(segment: string) {
   } catch {
     return segment
   }
+}
+
+//* sap never answered (timeout, reset) or is in its cooldown, as opposed to sap refusing the request
+export function isSapUnreachable(result: Extract<SapResult<unknown>, { ok: false }>) {
+  return result.status === 0 || result.code === SAP_UNREACHABLE_CODE
 }

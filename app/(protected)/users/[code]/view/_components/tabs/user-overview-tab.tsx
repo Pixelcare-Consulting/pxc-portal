@@ -60,27 +60,6 @@ export default function UserOverviewTab({ user }: UserOverviewTabProps) {
 
           <Column>
             <Separator className='mt-3 mb-4' />
-            <ReadOnlyFieldHeader title='Setting' description='User configured settings' />
-          </Column>
-
-          <Column md={6} lg={3}>
-            <ReadOnlyField title='Active' value={user.isActive ? 'Yes' : 'No'} description='Is this user active?' />
-          </Column>
-
-          <Column md={6} lg={3}>
-            <ReadOnlyField
-              title='Force To Change Password'
-              value={user.isActive ? 'Yes' : 'No'}
-              description='Required the user to change their password upon next login'
-            />
-          </Column>
-
-          <Column md={6} lg={3}>
-            <ReadOnlyField title='Locked' value={user.isLocked ? 'Yes' : 'No'} description='Locked user cannot sign in' />
-          </Column>
-
-          <Column>
-            <Separator className='mt-3 mb-4' />
             <ReadOnlyFieldHeader title='Employee Profile' description='SAP employee linked to this user, per company' />
           </Column>
 
@@ -100,6 +79,27 @@ export default function UserOverviewTab({ user }: UserOverviewTabProps) {
               <ReadOnlyField title='Employee' value='' />
             </Column>
           )}
+
+          <Column>
+            <Separator className='mt-3 mb-4' />
+            <ReadOnlyFieldHeader title='Setting' description='User configured settings' />
+          </Column>
+
+          <Column md={6} lg={3}>
+            <ReadOnlyField title='Active' value={user.isActive ? 'Yes' : 'No'} description='Is this user active?' />
+          </Column>
+
+          <Column md={6} lg={3}>
+            <ReadOnlyField
+              title='Force To Change Password'
+              value={user.isActive ? 'Yes' : 'No'}
+              description='Required the user to change their password upon next login'
+            />
+          </Column>
+
+          <Column md={6} lg={3}>
+            <ReadOnlyField title='Locked' value={user.isLocked ? 'Yes' : 'No'} description='Locked user cannot sign in' />
+          </Column>
 
           <Column>
             <Separator className='mt-3 mb-4' />

@@ -81,6 +81,14 @@ export const MENU_GROUPS: MenuGroup[] = [
         items: [],
         subjects: PERMISSIONS_CODES.ITEMS,
         actions: [PERMISSIONS_ALLOWED_ACTIONS.VIEW]
+      },
+      {
+        title: 'Sales Quotations',
+        url: '/sales-quotations',
+        icon: Icons.recieptText,
+        items: [],
+        subjects: PERMISSIONS_CODES.SALES_QUOTATIONS,
+        actions: [PERMISSIONS_ALLOWED_ACTIONS.VIEW]
       }
     ]
   }

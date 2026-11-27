@@ -29,7 +29,7 @@ const MODAL_SIZES: Record<ModalSize, string> = {
 
 type ModalProps = {
   isOpen?: boolean
-  title?: string
+  title?: React.ReactNode
   description?: string
   size?: ModalSize
   trigger?: React.ReactNode

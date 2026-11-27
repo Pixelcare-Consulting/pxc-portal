@@ -96,7 +96,9 @@ export async function sapLogin(companyDb: string, { retries = SAP_LOGIN_RETRIES 
 
     return { session: { b1session, routeid }, sessionTimeout }
   } catch (err: any) {
-    const sapMessage = err?.response?.data?.error?.message?.value
+    //* v2 sends the text as a plain string, v1 nests it in message.value
+    const sapErrorMessage = err?.response?.data?.error?.message
+    const sapMessage = typeof sapErrorMessage === 'string' ? sapErrorMessage : sapErrorMessage?.value
     const message = sapMessage || (err?.code === 'ECONNABORTED' || err?.code === 'ETIMEDOUT' ? `Connection to SAP timed out (${config.baseUrl}).` : err?.message) // prettier-ignore
 
     logger.error({ companyDb, code: err?.code, status: err?.response?.status }, `[SAP_LOGIN_ERROR]: ${message}`)

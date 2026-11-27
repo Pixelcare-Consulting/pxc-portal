@@ -33,10 +33,15 @@ export default function EmployeePickerModal({ isOpen, dbCode, dbName, selectedEm
   return (
     <Modal
       isOpen={isOpen}
-      title='Select Employee'
+      title={
+        <>
+          Select Employee <SapLiveBadge />
+        </>
+      }
       description={`Active employees with an Employee Code in ${dbName}. Inactive employees are not listed.`}
       size='full'
       onClose={onClose}
+      extendedProps={{ dialogTitleProps: { className: 'flex items-center gap-2' } }}
     >
       {/* //* mounted per open, so each company starts on a fresh table */}
       {isOpen && dbCode && (
@@ -121,7 +126,6 @@ function EmployeePickerTable({ dbCode, selectedEmployeeCode, onSelect }: Employe
         <DataTableToolbar>
           <DataTableColumnFilterWrapper>
             <DataTableGlobalSearch table={table} isLoading={isLoading} />
-            <SapLiveBadge />
           </DataTableColumnFilterWrapper>
           <DataTableRefreshButton onRefresh={refreshTable} isLoading={isLoading} />
         </DataTableToolbar>
