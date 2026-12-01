@@ -4,9 +4,11 @@ import { dataTableParamsSchema } from '@/schema/data-table'
 
 //* field names match the service layer, so the body maps almost one to one
 
-const optionalText = (max: number) => z.string().trim().max(max, `Must be at most ${max} characters`).nullish()
+export const optionalText = (max: number) => z.string().trim().max(max, `Must be at most ${max} characters`).nullish()
 
-const optionalEmail = z.union([z.literal(''), z.email('E-Mail is invalid').trim().max(100, 'Must be at most 100 characters')]).nullish()
+export const optionalEmail = z
+  .union([z.literal(''), z.email('E-Mail is invalid').trim().max(100, 'Must be at most 100 characters')])
+  .nullish()
 
 export const bpAddressFormSchema = z.object({
   AddressName: z.string().trim().min(1, 'Address ID is required').max(50, 'Must be at most 50 characters'),
@@ -35,7 +37,7 @@ export const contactEmployeeFormSchema = z.object({
 export const businessPartnerFormSchema = z
   .object({
     CardCode: z.string().trim(), //* empty on create, sap assigns it
-    CardType: z.enum(['cCustomer', 'cSupplier', 'cLid'], { message: 'BP Type is required' }),
+    CardType: z.enum(['cCustomer', 'cSupplier'], { message: 'BP Type is required' }),
     CardName: z.string().trim().min(1, 'Name is required').max(100, 'Must be at most 100 characters'),
     GroupCode: z.coerce.number().int().positive('Group is required'),
     Currency: optionalText(3),
@@ -46,6 +48,7 @@ export const businessPartnerFormSchema = z
     Phone2: optionalText(20),
     Cellular: optionalText(50),
     EmailAddress: optionalEmail,
+    Website: optionalText(100),
     BilltoDefault: optionalText(50),
     ShipToDefault: optionalText(50),
     ContactPerson: optionalText(50),

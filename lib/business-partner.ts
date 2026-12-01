@@ -22,6 +22,7 @@ export function toBusinessPartnerBody(form: BusinessPartnerForm): SapBusinessPar
     Phone2: toNullable(form.Phone2),
     Cellular: toNullable(form.Cellular),
     EmailAddress: toNullable(form.EmailAddress),
+    Website: toNullable(form.Website),
     BilltoDefault: toNullable(form.BilltoDefault),
     ShipToDefault: toNullable(form.ShipToDefault),
     ContactPerson: toNullable(form.ContactPerson),
@@ -56,7 +57,7 @@ export function toBusinessPartnerBody(form: BusinessPartnerForm): SapBusinessPar
 export function toBusinessPartnerFormValues(bp: SapBusinessPartner): BusinessPartnerForm {
   return {
     CardCode: bp.CardCode,
-    CardType: bp.CardType,
+    CardType: bp.CardType === 'cLid' ? 'cCustomer' : bp.CardType, //* sap leads 404 before reaching the form
     CardName: bp.CardName,
     GroupCode: bp.GroupCode,
     Currency: bp.Currency ?? '',
@@ -67,6 +68,7 @@ export function toBusinessPartnerFormValues(bp: SapBusinessPartner): BusinessPar
     Phone2: bp.Phone2 ?? '',
     Cellular: bp.Cellular ?? '',
     EmailAddress: bp.EmailAddress ?? '',
+    Website: bp.Website ?? '',
     BilltoDefault: bp.BilltoDefault ?? '',
     ShipToDefault: bp.ShipToDefault ?? '',
     ContactPerson: bp.ContactPerson ?? '',

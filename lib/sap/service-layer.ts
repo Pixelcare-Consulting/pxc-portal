@@ -3,7 +3,7 @@ import 'server-only'
 import axios from 'axios'
 
 import { logger } from '@/lib/logger'
-import { REQUEST_TIMEOUT, SAP_DEFAULT_PAGE_SIZE } from '@/constants/sap'
+import { REQUEST_TIMEOUT, SAP_DEFAULT_PAGE_SIZE, SAP_UNREACHABLE_CODE, SAP_UNREACHABLE_COOLDOWN } from '@/constants/sap'
 import { SapQuery, SapResult } from '@/types/sap'
 import { getSapConfig, getSapHttpsAgent, toCookieHeader } from './client'
 import { getSapSession, invalidateSapSession } from './session'
@@ -18,11 +18,17 @@ type SapRequest = {
 
 type Attempt<T> = { result: SapResult<T>; isSessionRejected: boolean; usedB1Session?: string }
 
+//* sap's own error text, v2 sends a plain string, v1 nests it in message.value
+function readSapMessage(sapError: any): string {
+  const message = sapError?.message
+  return typeof message === 'string' ? message : String(message?.value ?? '')
+}
+
 //? keep this narrow, the session is shared by every user so a false positive forces an app wide re-login
 function isSessionRejected(err: any) {
   const status = err?.response?.status
   const sapCode = String(err?.response?.data?.error?.code ?? '')
-  const sapMessage = String(err?.response?.data?.error?.message?.value ?? '')
+  const sapMessage = readSapMessage(err?.response?.data?.error)
 
   if (status === 401) return true
   if (sapCode === '301' || sapCode === '-2001') return true
@@ -73,7 +79,15 @@ function sendOnce<T>(dbCode: string, req: SapRequest): Promise<Attempt<T>> {
   return enqueue(dbCode, () => sendNow<T>(dbCode, req))
 }
 
+//* when sap stopped answering per database, queued calls skip the 30s wait until then
+const unreachableUntil = new Map<string, number>()
+
 async function sendNow<T>(dbCode: string, req: SapRequest): Promise<Attempt<T>> {
+  if (Date.now() < (unreachableUntil.get(dbCode) ?? 0)) {
+    const message = 'SAP is unreachable right now. Please try again in a moment.'
+    return { result: { ok: false, status: 503, code: SAP_UNREACHABLE_CODE, message }, isSessionRejected: false }
+  }
+
   const sapSession = await getSapSession(dbCode)
 
   //* login itself failed, another login would fail the same way
@@ -99,11 +113,18 @@ async function sendNow<T>(dbCode: string, req: SapRequest): Promise<Attempt<T>> 
 
     logger.error({ dbCode, path, status: response?.status, sapError }, `[SAP_FETCH_ERROR]: ${err?.message}`)
 
+    //* no response at all (socket hang up, reset, timeout) means sap is down, not that the request was wrong
+    if (!response) unreachableUntil.set(dbCode, Date.now() + SAP_UNREACHABLE_COOLDOWN)
+
     const result: SapResult<T> = {
       ok: false,
       status: response?.status ?? 0,
       code: sapError?.code !== undefined ? String(sapError.code) : (err?.code ?? 'SAP_REQUEST_FAILED'),
-      message: sapError?.message?.value || err?.message || 'Failed to call SAP Service Layer.'
+      //* sap's reason first, then a plain status line when it answered without one, then the network error
+      message:
+        readSapMessage(sapError) ||
+        (response ? `SAP responded with status ${response.status} and no error details.` : err?.message) ||
+        'Failed to call SAP Service Layer.'
     }
 
     return { result, isSessionRejected: isSessionRejected(err), usedB1Session }

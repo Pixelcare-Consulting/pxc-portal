@@ -1,6 +1,7 @@
 'use client'
 
 import { FormProvider, useForm, useFormState, useWatch } from 'react-hook-form'
+import { useSubmitGuard } from '@/hooks/use-submit-guard'
 import { zodResolver } from '@hookform/resolvers/zod'
 
 import { changePassword, getUserByCode } from '@/actions/user'
@@ -38,9 +39,11 @@ export default function ProfileChangePasswordForm({ user }: ProfileChangePasswor
 
   const changePasswordAction = useAction(changePassword)
 
+  const guardSubmit = useSubmitGuard()
+
   const oldPassword = useWatch({ control: form.control, name: 'oldPassword' })
 
-  const handleSubmit = async (formData: ChangePasswordForm) => {
+  const handleSubmit = guardSubmit(async (formData: ChangePasswordForm) => {
     try {
       const response = await changePasswordAction.executeAsync(formData)
       const result = response?.data
@@ -75,7 +78,7 @@ export default function ProfileChangePasswordForm({ user }: ProfileChangePasswor
       console.error(error)
       toast.error('Something went wrong! Please try again later.')
     }
-  }
+  })
 
   const handleCancel = () => {
     form.reset()

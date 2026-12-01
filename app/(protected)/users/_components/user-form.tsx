@@ -23,6 +23,7 @@ import InputField from '@/components/forms/input-field'
 import ContentWrapper from '@/components/content-wrapper'
 import LoadingButton from '@/components/forms/button-field'
 import { useRoles } from '@/hooks/safe-actions/role'
+import { useSubmitGuard } from '@/hooks/use-submit-guard'
 import { useSubmitIntent } from '@/hooks/use-submit-intent'
 import { toFormOption, toFormOptions, withCurrentOption } from '@/lib/form'
 import { ComboboxField } from '@/components/forms/combobox-field'
@@ -34,15 +35,31 @@ import { logger } from '@/lib/logger'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import CanView from '@/components/rbac/can-view'
 import { PERMISSIONS_ALLOWED_ACTIONS, PERMISSIONS_CODES } from '@/constants/permission'
+import { useEmployeeProfileCompanies } from '@/hooks/safe-actions/user-employee-profile'
+import { EmployeeProfileCompany } from '@/actions/user-employee-profile'
+import EmployeeProfileSection from './employee-profile-section'
 
-type UserFormProps = { pageMetaData: PageMetadata; user: Awaited<ReturnType<typeof getUserByCode>> }
+type UserFormProps = { pageMetaData: PageMetadata; user: Awaited<ReturnType<typeof getUserByCode>>; currentDbCode: string | null }
 
-export default function UserForm({ pageMetaData, user }: UserFormProps) {
+//* one row per active company, filled from the saved employee of that company
+function buildEmployeeProfileRows(
+  companies: EmployeeProfileCompany[],
+  saved?: { dbCode: string; employeeCode: string; employeeName: string }[]
+) {
+  return companies.map((company) => {
+    const profile = saved?.find((item) => item.dbCode === company.dbCode)
+    return { dbCode: company.dbCode, employeeCode: profile?.employeeCode ?? '', employeeName: profile?.employeeName ?? '' }
+  })
+}
+
+export default function UserForm({ pageMetaData, user, currentDbCode }: UserFormProps) {
   const router = useRouter()
 
   const { code } = useParams() as { code: string }
 
   const isCreate = code === 'add' || !user
+
+  const employeeProfileCompanies = useEmployeeProfileCompanies()
 
   const defaultValues = useMemo(
     () => ({
@@ -61,9 +78,10 @@ export default function UserForm({ pageMetaData, user }: UserFormProps) {
       newPassword: '',
       newConfirmPassword: '',
       isForceToChangePassword: false,
-      isLocked: false
+      isLocked: false,
+      employeeProfiles: buildEmployeeProfileRows(employeeProfileCompanies.data)
     }),
-    []
+    [employeeProfileCompanies.data]
   )
 
   const values = useMemo(() => {
@@ -75,12 +93,13 @@ export default function UserForm({ pageMetaData, user }: UserFormProps) {
         confirmPassword: '',
         newPassword: '',
         newConfirmPassword: '',
-        isForceToChangePassword: user.isDefaultPasswordChanged ? false : true
+        isForceToChangePassword: user.isDefaultPasswordChanged ? false : true,
+        employeeProfiles: buildEmployeeProfileRows(employeeProfileCompanies.data, user.employeeProfiles)
       }
     }
 
     if (isCreate) return defaultValues
-  }, [isCreate, user, defaultValues])
+  }, [isCreate, user, defaultValues, employeeProfileCompanies.data])
 
   const form = useForm({
     mode: 'onChange',
@@ -93,6 +112,8 @@ export default function UserForm({ pageMetaData, user }: UserFormProps) {
 
   const { intent, setIntent, consumeIntent } = useSubmitIntent()
 
+  const guardSubmit = useSubmitGuard()
+
   const roles = useRoles()
 
   //* the picker lists live roles only, a user already on a deleted role keeps it selectable
@@ -101,7 +122,7 @@ export default function UserForm({ pageMetaData, user }: UserFormProps) {
     [roles, user]
   )
 
-  const handleSubmit = async (formValues: UserForm) => {
+  const handleSubmit = guardSubmit(async (formValues: UserForm) => {
     const submitIntent = consumeIntent()
 
     try {
@@ -143,7 +164,7 @@ export default function UserForm({ pageMetaData, user }: UserFormProps) {
       logger.error(err, '[USER_FORM_HANDLE_SUBMIT_ERROR]:')
       toast.error('Something went wrong! Please try again later.')
     }
-  }
+  })
 
   return (
     <FormProvider {...form}>
@@ -312,6 +333,19 @@ export default function UserForm({ pageMetaData, user }: UserFormProps) {
                     </Column>
                   </>
                 )}
+
+                <Column>
+                  <Separator className='mt-3 mb-4' />
+                  <ReadOnlyFieldHeader title='Employee Profile' description='SAP employee linked to this user, per company' />
+                </Column>
+
+                <Column>
+                  <EmployeeProfileSection
+                    companies={employeeProfileCompanies.data}
+                    currentDbCode={currentDbCode}
+                    isLoading={employeeProfileCompanies.isLoading}
+                  />
+                </Column>
 
                 <Column>
                   <Separator className='mt-3 mb-4' />

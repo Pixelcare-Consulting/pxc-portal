@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useAction } from 'next-safe-action/hooks'
+import { useSubmitGuard } from '@/hooks/use-submit-guard'
 
 import { FieldGroup } from '@/components/ui/field'
 import { FormProvider, useForm } from 'react-hook-form'
@@ -24,6 +25,8 @@ export default function SigninForm() {
 
   const signinUserAction = useAction(signinUser)
 
+  const guardSubmit = useSubmitGuard()
+
   const form = useForm({
     mode: 'onChange',
     values: { email: '', password: '', callbackUrl },
@@ -35,7 +38,7 @@ export default function SigninForm() {
     setSuccess('')
   }
 
-  const handleOnSubmit = async (formValues: SignInForm) => {
+  const handleOnSubmit = guardSubmit(async (formValues: SignInForm) => {
     handleClearMessage()
 
     try {
@@ -58,7 +61,7 @@ export default function SigninForm() {
       logger.error(err, '[SIGNIN_USER_ERROR_CLIENT]')
       setError('Something went wrong! Please try again later.')
     }
-  }
+  })
 
   return (
     <FormProvider {...form}>

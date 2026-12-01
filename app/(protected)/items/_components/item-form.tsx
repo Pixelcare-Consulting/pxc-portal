@@ -13,6 +13,7 @@ import { SapItem } from '@/types/sap'
 import { type ItemForm as ItemFormValues, itemFormSchema } from '@/schema/item'
 import { ITEM_TYPE_OPTIONS, NO_MANUFACTURER_CODE, canBeInventoryItem } from '@/constants/item'
 import { useItemLookups, useItemSeries } from '@/hooks/safe-actions/item'
+import { useSubmitGuard } from '@/hooks/use-submit-guard'
 import { useSubmitIntent } from '@/hooks/use-submit-intent'
 import { withCurrentOption } from '@/lib/form'
 import { toItemFormValues } from '@/lib/item'
@@ -80,21 +81,18 @@ export default function ItemForm({ pageMetaData, item }: ItemFormProps) {
     resolver: zodResolver(itemFormSchema)
   })
 
+  const itemType = useWatch({ control: form.control, name: 'ItemType' })
+  const isInventoryAllowed = canBeInventoryItem(itemType)
+
   const upsertItemAction = useAction(upsertItem)
 
   const { intent, setIntent, consumeIntent } = useSubmitIntent()
 
+  const guardSubmit = useSubmitGuard()
+
   const lookups = useItemLookups()
 
   const itemTypeOptions = useMemo(() => ITEM_TYPE_OPTIONS.map((o) => ({ ...o })), [])
-
-  const itemType = useWatch({ control: form.control, name: 'ItemType' })
-  const isInventoryAllowed = canBeInventoryItem(itemType)
-
-  //* labor, travel and fixed assets cannot be inventory items in sap
-  const handleItemTypeChange = (nextItemType?: string) => {
-    if (!canBeInventoryItem(nextItemType as ItemFormValues['ItemType'])) form.setValue('InventoryItem', false)
-  }
 
   const seriesOptions = useMemo(
     () => itemSeries.data.series.map((s) => ({ value: String(s.Series), label: s.Name, code: s.Series })),
@@ -126,7 +124,12 @@ export default function ItemForm({ pageMetaData, item }: ItemFormProps) {
     return withCurrentOption(active, current ? toOption(current) : null)
   }, [lookups.data.vatGroups, item])
 
-  const handleSubmit = async (formValues: ItemFormValues) => {
+  //* labor, travel and fixed assets cannot be inventory items in sap
+  const handleItemTypeChange = (nextItemType?: string) => {
+    if (!canBeInventoryItem(nextItemType as ItemFormValues['ItemType'])) form.setValue('InventoryItem', false)
+  }
+
+  const handleSubmit = guardSubmit(async (formValues: ItemFormValues) => {
     const submitIntent = consumeIntent()
 
     try {
@@ -169,7 +172,7 @@ export default function ItemForm({ pageMetaData, item }: ItemFormProps) {
       logger.error(err, '[ITEM_FORM_HANDLE_SUBMIT_ERROR]:')
       toast.error('Something went wrong! Please try again later.')
     }
-  }
+  })
 
   return (
     <FormProvider {...form}>

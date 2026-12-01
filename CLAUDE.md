@@ -86,6 +86,7 @@ Shared by both:
 - Submit handler: `await <action>.executeAsync(values)` → map `result.paths` to `form.setError` → `toast.error/success` (sonner) → `router.refresh()` then navigate. Wrap in try/catch that logs with `logger.error(err, '[<CONTEXT>_ERROR]:')` and shows a generic toast.
 - Loading state comes from `useAction(...).isExecuting` fed into `LoadingButton`.
 - A save / save-and-new pair goes through `useSubmitIntent` ([hooks/use-submit-intent.ts](hooks/use-submit-intent.ts)). Both buttons post the same form, and the handler reads `consumeIntent()` to decide whether to reset or navigate.
+- Every page form navigates the same way after a save. Save on create goes to the list, and Save on edit stays on the record's edit page. Save & New on create resets the form to its defaults and stays on `/<entities>/add`, and Save & New on edit goes to `/<entities>/add`. No form goes to the view page after a save. The users module set this pattern, so copy the block from [user-form.tsx](<app/(protected)/users/_components/user-form.tsx>).
 
 The upsert action derives the same flag server-side, from whatever identifier it received: `const isCreate = !originalCode` (or `!id`). It gates the uniqueness check's `NOT` clause and the "record still exists" lookup.
 
@@ -174,6 +175,28 @@ No route-guard step is needed: [proxy.ts](proxy.ts) fails closed, so any path th
 - `findMenuItemByUrl` ([lib/config.ts](lib/config.ts)) resolves the current path to its `MenuItem`, prefix-matching without letting `/users` claim `/usersettings`.
 - `handleTabChange` ([lib/event-handler.ts](lib/event-handler.ts)) holds tab state in the `?tab=` search param.
 - `useConfirmAction` ([hooks/use-confirm-action.ts](hooks/use-confirm-action.ts)) is the confirm-modal-then-mutate flow used by delete/restore buttons.
+- `add`, `subtract`, `multiply`, `divide`, `round` ([lib/math.ts](lib/math.ts)) do money math on mathjs BigNumbers, since plain floats drift. Use them for any amount, not `+` and `*`.
+
+## Sales quotations
+
+The module has no Prisma model. Every read and write goes to the SAP Service Layer on the session's `dbCode`, the same as Business Partners.
+
+- **Pickers.** The business partner (customers and SAP leads), item and G/L account pickers all live in [picker-modals.tsx](<app/(protected)/sales-quotations/_components/picker-modals.tsx>) and share one `PickerTable`. Add a new picker there.
+- **G/L account.** A Service line picks its account from a modal backed by `getDataTableGLAccountsSvr`, not a search combobox. A chart of accounts can be too large to list in a dropdown.
+- **Saving lines.** `quotations.update` sends `B1S-ReplaceCollectionsOnPatch: true`, so SAP drops any line the PATCH leaves out. Always send the full set of lines and text rows, or SAP deletes the missing ones.
+- **Totals.** [lib/sales-quotation.ts](lib/sales-quotation.ts) works out the live totals with [lib/math.ts](lib/math.ts). The form's figures are a preview, and the view page shows SAP's numbers.
+
+## Leads and opportunities
+
+Both live in Postgres, scoped per company by `dbCode`. A lead also has a name-only SAP Lead BP (`CardType` `cLid`). The lead-only fields stay in the portal so SAP needs no UDFs.
+
+- **Creating a lead.** [actions/lead.ts](actions/lead.ts) creates the SAP lead first, then the row. SAP numbers leads from the customer series, so `BP_SUB_TYPES.cLid` is `'C'`.
+- **Undoing SAP.** If the Postgres write fails after SAP succeeds, the action undoes the SAP side (`bp.delete` on create, the old `CardName` on rename, `cLid` again on convert) so the user can retry. The SAP call runs last inside the transaction.
+- **Converting.** "Convert to Customer" PATCHes the same `CardCode` to `cCustomer` with the BP fields from the dialog. A converted lead is read-only, its edit URL redirects to the view page, and the opportunity lead picker leaves it out.
+- **SAP leads elsewhere.** The Business Partners module hides `cLid` (`BP_MODULE_BASE_FILTER`) and 404s on one. The quotation business partner picker lists them, so a lead can get a quote before it converts.
+- **Opportunity link.** An opportunity links either an unconverted portal lead or a SAP customer or supplier, picked with the `linkType` toggle. A BP link is checked against SAP and saves SAP's `CardName`.
+- **Stages.** The stage field is always disabled on both forms. Stages change only through a stage update (`LeadStageUpdate`, `OpportunityStageUpdate`), each with its own permission. The update is guarded on the stage it read, so a second tab gets a 409. An opportunity's status comes from its stage, and a closing stage fills a blank actual close date.
+- **Opportunity value.** `value` is a Prisma Decimal, so it crosses to the client as a string through `toOpportunityRow`.
 
 ## File attachments
 

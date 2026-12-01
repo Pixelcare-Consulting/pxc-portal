@@ -25,7 +25,7 @@ export default async function UserPage({ params }: { params: Promise<{ code: str
 
   return (
     <ContentContainer>
-      <UserForm pageMetaData={pageMetaData} user={user} />
+      <UserForm pageMetaData={pageMetaData} user={user} currentDbCode={currentUserWithAbility?.dbCode ?? null} />
     </ContentContainer>
   )
 }

@@ -39,7 +39,7 @@ import AlertModal from '@/components/alert-modal'
 import { useConfirmAction } from '@/hooks/use-confirm-action'
 import CanView from '@/components/rbac/can-view'
 import { PERMISSIONS_ALLOWED_ACTIONS, PERMISSIONS_CODES } from '@/constants/permission'
-import { ACTIVE_OPTIONS, ALL_CURRENCIES, CARD_TYPE_OPTIONS, toCurrencyLabel, toOptionLabel } from '@/constants/business-partner'
+import { ACTIVE_OPTIONS, ALL_CURRENCIES, BP_CARD_TYPE_OPTIONS, CARD_TYPE_OPTIONS, toCurrencyLabel, toOptionLabel } from '@/constants/business-partner'
 import { formatDate } from '@/lib/utils'
 import { formatSapDateTime, toSapDateTime } from '@/lib/sap/utils'
 import { exportToExcel } from '@/lib/xlsx'
@@ -89,7 +89,7 @@ export default function BusinessPartnerContent() {
       meta: {
         title: 'BP Type',
 
-        options: CARD_TYPE_OPTIONS,
+        options: BP_CARD_TYPE_OPTIONS,
         exportValue: (row) => toOptionLabel(CARD_TYPE_OPTIONS, row.CardType)
       }
     },

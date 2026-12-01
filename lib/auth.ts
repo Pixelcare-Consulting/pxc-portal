@@ -16,6 +16,7 @@ const sessionOptions = {
 } satisfies BetterAuthOptions
 
 export const auth = betterAuth({
+  trustedOrigins: ['http://localhost:3000', 'http://47.250.53.233', 'http://47.250.53.233:4100'],
   emailAndPassword: { enabled: true, autoSignIn: false },
   database: prismaAdapter(db, { provider: 'postgresql' }),
   user: {

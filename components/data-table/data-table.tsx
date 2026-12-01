@@ -1,6 +1,6 @@
 'use client'
 
-import { flexRender, Row, type Table as TanstackTable } from '@tanstack/react-table'
+import { Cell, flexRender, Row, type Table as TanstackTable } from '@tanstack/react-table'
 
 import { DataTablePagination } from './data-table-pagination'
 import { getCommonPinningStyles } from '@/lib/data-table'
@@ -16,10 +16,19 @@ type DataTableProps<TData> = {
   isLoading?: boolean
   isServerSide?: boolean
   getRowClassName?: (row: Row<TData>) => string | undefined
+  //* cells a body cell spans, 0 leaves it out, e.g. a note row filling the row
+  getCellSpan?: (cell: Cell<TData, unknown>) => number
   paginationClassName?: string
 }
 
-export function DataTable<TData>({ table, isLoading, isServerSide, getRowClassName, paginationClassName }: DataTableProps<TData>) {
+export function DataTable<TData>({
+  table,
+  isLoading,
+  isServerSide,
+  getRowClassName,
+  getCellSpan,
+  paginationClassName
+}: DataTableProps<TData>) {
   const isMounted = useIsClient()
 
   if (!isMounted) return null
@@ -60,18 +69,25 @@ export function DataTable<TData>({ table, isLoading, isServerSide, getRowClassNa
             {hasRows &&
               table.getRowModel().rows.map((row) => (
                 <TableRow key={row.id} data-state={row.getIsSelected() && 'selected'} className={getRowClassName?.(row)}>
-                  {row.getVisibleCells().map((cell) => (
-                    <TableCell
-                      key={cell.id}
-                      style={{
-                        ...getCommonPinningStyles({ column: cell.column, withBorder: true }),
-                        minWidth: cell.column.columnDef.minSize,
-                        maxWidth: cell.column.columnDef.maxSize
-                      }}
-                    >
-                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                    </TableCell>
-                  ))}
+                  {row.getVisibleCells().map((cell) => {
+                    const span = getCellSpan ? getCellSpan(cell) : 1
+                    if (span < 1) return null
+
+                    return (
+                      <TableCell
+                        key={cell.id}
+                        colSpan={span > 1 ? span : undefined}
+                        style={{
+                          ...getCommonPinningStyles({ column: cell.column, withBorder: true }),
+                          minWidth: cell.column.columnDef.minSize,
+                          //* a spanning cell takes the width of the cells it covers
+                          maxWidth: span > 1 ? undefined : cell.column.columnDef.maxSize
+                        }}
+                      >
+                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                      </TableCell>
+                    )
+                  })}
                 </TableRow>
               ))}
           </TableBody>

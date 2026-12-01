@@ -37,6 +37,7 @@ export type SapBPAddress = {
   AddressName3?: string | null
   AddressType: SapAddressType
   Street?: string | null
+  Block?: string | null
   City?: string | null
   ZipCode?: string | null
   State?: string | null
@@ -72,9 +73,11 @@ export type SapBusinessPartner = {
   Phone2?: string | null
   Cellular?: string | null
   EmailAddress?: string | null
+  Website?: string | null
   BilltoDefault?: string | null
   ShipToDefault?: string | null
   ContactPerson?: string | null
+  PriceListNum?: number | null
   Valid?: SapYesNo
   Frozen?: SapYesNo
   Series?: number
@@ -117,6 +120,7 @@ export type SapItem = {
   WTLiable?: SapYesNo
   Manufacturer?: number | null
   SalesVATGroup?: string | null
+  ItemPrices?: SapItemPrice[]
   Valid?: SapYesNo
   Frozen?: SapYesNo
   Series?: number
@@ -126,11 +130,101 @@ export type SapItem = {
   UpdateTime?: string | null
 }
 
-export type SapItemBody = Partial<SapItem>
+export type SapItemPrice = { PriceList: number; Price: number | null; Currency: string | null }
+
+export type SapItemBody = Partial<Omit<SapItem, 'ItemPrices'>>
 
 export type SapItemGroup = { Number: number; GroupName: string }
 export type SapManufacturer = { Code: number; ManufacturerName: string }
-export type SapVatGroup = { Code: string; Name: string; Category: string; Inactive: SapYesNo }
+export type SapVatGroupLine = { Effectivefrom: string; Rate: number }
+export type SapVatGroup = { Code: string; Name: string; Category: string; Inactive: SapYesNo; VatGroups_Lines?: SapVatGroupLine[] }
+
+export type SapEmployee = {
+  EmployeeID: number
+  EmployeeCode: string | null
+  FirstName: string | null
+  LastName: string | null
+  Department: number | null
+  Active?: SapYesNo
+}
+
+export type SapDepartment = { Code: number; Name: string; Description?: string | null }
 
 //* object code 2 is business partners, the sub type picks customer, vendor or lead
 export type SapDocumentTypeParams = { DocumentTypeParams: { Document: string; DocumentSubType?: string } }
+
+export type SapDocType = 'dDocument_Items' | 'dDocument_Service'
+export type SapDocumentStatus = 'bost_Open' | 'bost_Close' | 'bost_Paid' | 'bost_Delivered'
+
+export type SapDocumentLine = {
+  LineNum?: number
+  ItemCode?: string | null
+  ItemDescription?: string | null
+  Quantity?: number
+  UnitPrice?: number
+  DiscountPercent?: number
+  VatGroup?: string | null
+  AccountCode?: string | null
+  LineTotal?: number
+}
+
+//* a text row sits after the line at AfterLineNumber, -1 puts it first
+export type SapDocumentSpecialLine = {
+  LineNum?: number
+  LineType: 'dslt_Text'
+  AfterLineNumber: number
+  OrderNumber?: number //* order among the text rows after the same line
+  LineText: string
+}
+
+export type SapQuotation = {
+  DocEntry: number
+  DocNum: number
+  Series: number
+  DocType: SapDocType
+  CardCode: string
+  CardName: string | null
+  ContactPersonCode: number | null
+  NumAtCard: string | null
+  DocCurrency: string | null
+  DocumentStatus: SapDocumentStatus
+  Cancelled: SapYesNo
+  DocDate: string
+  DocDueDate: string
+  TaxDate: string
+  SalesPersonCode: number | null
+  DocumentsOwner: number | null
+  Comments: string | null
+  PayToCode: string | null
+  Address: string | null
+  DiscountPercent: number
+  TotalDiscount: number
+  VatSum: number
+  DocTotal: number
+  DocumentLines: SapDocumentLine[]
+  DocumentSpecialLines: SapDocumentSpecialLine[]
+  CreationDate?: string | null
+  DocTime?: string | null //* creation time, 'HH:mm:ss'
+  UpdateDate?: string | null
+  UpdateTime?: string | null
+}
+
+//* sap sets the number, status and totals itself
+export type SapQuotationBody = Partial<
+  Omit<
+    SapQuotation,
+    | 'DocEntry'
+    | 'DocNum'
+    | 'DocumentStatus'
+    | 'Cancelled'
+    | 'TotalDiscount'
+    | 'VatSum'
+    | 'DocTotal'
+    | 'CreationDate'
+    | 'DocTime'
+    | 'UpdateDate'
+    | 'UpdateTime'
+  >
+>
+
+export type SapGLAccount = { Code: string; Name: string }

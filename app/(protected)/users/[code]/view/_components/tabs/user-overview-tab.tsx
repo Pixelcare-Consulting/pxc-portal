@@ -60,6 +60,28 @@ export default function UserOverviewTab({ user }: UserOverviewTabProps) {
 
           <Column>
             <Separator className='mt-3 mb-4' />
+            <ReadOnlyFieldHeader title='Employee Profile' description='SAP employee linked to this user, per company' />
+          </Column>
+
+          {user.employeeProfiles.length > 0 ? (
+            user.employeeProfiles.map((profile) => (
+              <Column key={profile.dbCode} md={6} lg={3}>
+                <ReadOnlyField
+                  title={profile.sapDatabase.name}
+                  value={profile.employeeName ? `${profile.employeeName} (${profile.employeeCode})` : profile.employeeCode}
+                >
+                  <Copy value={profile.employeeCode} />
+                </ReadOnlyField>
+              </Column>
+            ))
+          ) : (
+            <Column md={6} lg={3}>
+              <ReadOnlyField title='Employee' value='' />
+            </Column>
+          )}
+
+          <Column>
+            <Separator className='mt-3 mb-4' />
             <ReadOnlyFieldHeader title='Setting' description='User configured settings' />
           </Column>
 

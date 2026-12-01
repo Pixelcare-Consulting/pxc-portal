@@ -8,6 +8,12 @@ export const CARD_TYPE_OPTIONS: { value: SapCardType; label: string }[] = [
   { value: 'cLid', label: 'Lead' }
 ]
 
+//* leads live in the portal, so the bp module only shows these two
+export const BP_CARD_TYPE_OPTIONS = CARD_TYPE_OPTIONS.filter((option) => option.value !== 'cLid')
+
+//* keeps sap leads out of the bp module
+export const BP_MODULE_BASE_FILTER = "CardType ne 'cLid'"
+
 export const COMPANY_PRIVATE_OPTIONS: { value: SapCompanyPrivate; label: string }[] = [
   { value: 'cCompany', label: 'Company' },
   { value: 'cPrivate', label: 'Private' },
@@ -34,7 +40,8 @@ export const NO_SALES_EMPLOYEE_CODE = -1
 //* business partner object code for the series service
 export const BP_OBJECT_CODE = '2'
 
-export const BP_SUB_TYPES: Record<SapCardType, 'C' | 'S' | 'L'> = { cCustomer: 'C', cSupplier: 'S', cLid: 'L' }
+//* sap numbers leads from the customer series, it has no lead series
+export const BP_SUB_TYPES: Record<SapCardType, 'C' | 'S'> = { cCustomer: 'C', cSupplier: 'S', cLid: 'C' }
 
 //* leads share the customer groups
 export function toGroupType(cardType: SapCardType): SapGroupType {
