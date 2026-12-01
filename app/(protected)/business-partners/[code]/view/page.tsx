@@ -23,7 +23,8 @@ export default async function BusinessPartnerViewPage({ params }: { params: Prom
   //* check authorization for view
   authorizePage(currentUserWithAbility?.ability, PERMISSIONS_ALLOWED_ACTIONS.VIEW, PERMISSIONS_CODES.BUSINESS_PARTNERS)
 
-  if (!result || (!result.ok && result.status === 404)) notFound()
+  //* sap leads belong to the leads module
+  if (!result || (!result.ok && result.status === 404) || (result.ok && result.data.CardType === 'cLid')) notFound()
 
   //* any other sap failure goes to the error page
   if (!result.ok) throw new Error(result.message)

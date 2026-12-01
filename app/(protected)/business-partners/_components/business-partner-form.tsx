@@ -19,13 +19,14 @@ import {
 import {
   ADDRESS_TYPE_OPTIONS,
   ALL_CURRENCIES,
-  CARD_TYPE_OPTIONS,
+  BP_CARD_TYPE_OPTIONS,
   COMPANY_PRIVATE_OPTIONS,
   NO_SALES_EMPLOYEE_CODE,
   toGroupType,
   toOptionLabel
 } from '@/constants/business-partner'
 import { useBusinessPartnerLookups } from '@/hooks/safe-actions/business-partner'
+import { useSubmitGuard } from '@/hooks/use-submit-guard'
 import { useSubmitIntent } from '@/hooks/use-submit-intent'
 import { withCurrentOption } from '@/lib/form'
 import { toBusinessPartnerFormValues } from '@/lib/business-partner'
@@ -71,6 +72,7 @@ const DEFAULT_VALUES: BusinessPartnerFormValues = {
   Phone2: '',
   Cellular: '',
   EmailAddress: '',
+  Website: '',
   BilltoDefault: '',
   ShipToDefault: '',
   ContactPerson: '',
@@ -118,6 +120,10 @@ export default function BusinessPartnerForm({ pageMetaData, businessPartner }: B
     resolver: zodResolver(businessPartnerFormSchema)
   })
 
+  const cardType = useWatch({ control: form.control, name: 'CardType' })
+  const addressRows = useWatch({ control: form.control, name: 'BPAddresses' }) ?? []
+  const contactRows = useWatch({ control: form.control, name: 'ContactEmployees' }) ?? []
+
   const addresses = useFieldArray({ control: form.control, name: 'BPAddresses' })
   const contacts = useFieldArray({ control: form.control, name: 'ContactEmployees' })
 
@@ -131,13 +137,11 @@ export default function BusinessPartnerForm({ pageMetaData, businessPartner }: B
 
   const { intent, setIntent, consumeIntent } = useSubmitIntent()
 
+  const guardSubmit = useSubmitGuard()
+
   const lookups = useBusinessPartnerLookups()
 
-  const cardType = useWatch({ control: form.control, name: 'CardType' })
-  const addressRows = useWatch({ control: form.control, name: 'BPAddresses' }) ?? []
-  const contactRows = useWatch({ control: form.control, name: 'ContactEmployees' }) ?? []
-
-  const cardTypeOptions = useMemo(() => CARD_TYPE_OPTIONS.map((o) => ({ ...o })), [])
+  const cardTypeOptions = useMemo(() => BP_CARD_TYPE_OPTIONS.map((o) => ({ ...o })), [])
   const companyPrivateOptions = useMemo(() => COMPANY_PRIVATE_OPTIONS.map((o) => ({ ...o })), [])
 
   const groupOptions = useMemo(() => {
@@ -178,6 +182,9 @@ export default function BusinessPartnerForm({ pageMetaData, businessPartner }: B
   const contactOptions = contactRows.map((c) => ({ value: c.Name, label: c.Name, code: c.Name }))
 
   const countryNames = useMemo(() => new Map(lookups.data.countries.map((c) => [c.Code, c.Name])), [lookups.data.countries])
+
+  const addressesError = toRowsError(form.formState.errors.BPAddresses)
+  const contactsError = toRowsError(form.formState.errors.ContactEmployees)
 
   //* a group of the other type is not valid once the bp type changes
   const handleCardTypeChange = (nextCardType?: string) => {
@@ -240,16 +247,13 @@ export default function BusinessPartnerForm({ pageMetaData, businessPartner }: B
     form.trigger(['ContactEmployees', 'ContactPerson'])
   }
 
-  const addressesError = toRowsError(form.formState.errors.BPAddresses)
-  const contactsError = toRowsError(form.formState.errors.ContactEmployees)
-
   //* field errors show inline, row errors show above their table, so open the tab that has one
   const handleInvalid = (errors: FieldErrors) => {
     if (toRowsError(errors.BPAddresses)) setRowsTab('addresses')
     else if (toRowsError(errors.ContactEmployees)) setRowsTab('contacts')
   }
 
-  const handleSubmit = async (formValues: BusinessPartnerFormValues) => {
+  const handleSubmit = guardSubmit(async (formValues: BusinessPartnerFormValues) => {
     const submitIntent = consumeIntent()
 
     try {
@@ -286,7 +290,7 @@ export default function BusinessPartnerForm({ pageMetaData, businessPartner }: B
       logger.error(err, '[BUSINESS_PARTNER_FORM_HANDLE_SUBMIT_ERROR]:')
       toast.error('Something went wrong! Please try again later.')
     }
-  }
+  })
 
   const tabError = (message?: string) => (message ? <FieldError className='px-1' errors={[{ message }]} /> : null)
 
@@ -461,6 +465,10 @@ export default function BusinessPartnerForm({ pageMetaData, businessPartner }: B
 
                 <Column md={6} lg={3}>
                   <InputField control={form.control} name='EmailAddress' label='E-Mail' />
+                </Column>
+
+                <Column md={6} lg={3}>
+                  <InputField control={form.control} name='Website' label='Website' />
                 </Column>
 
                 <Column>

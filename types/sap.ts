@@ -37,6 +37,7 @@ export type SapBPAddress = {
   AddressName3?: string | null
   AddressType: SapAddressType
   Street?: string | null
+  Block?: string | null
   City?: string | null
   ZipCode?: string | null
   State?: string | null
@@ -72,6 +73,7 @@ export type SapBusinessPartner = {
   Phone2?: string | null
   Cellular?: string | null
   EmailAddress?: string | null
+  Website?: string | null
   BilltoDefault?: string | null
   ShipToDefault?: string | null
   ContactPerson?: string | null

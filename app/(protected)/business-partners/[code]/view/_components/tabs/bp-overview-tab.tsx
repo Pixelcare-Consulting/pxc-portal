@@ -91,6 +91,10 @@ export default function BPOverviewTab({ businessPartner: bp, lookups }: BPOvervi
             <ReadOnlyField title='E-Mail' value={bp.EmailAddress} />
           </Column>
 
+          <Column md={6} lg={3}>
+            <ReadOnlyField title='Website' value={bp.Website} />
+          </Column>
+
           <Column>
             <Separator className='mt-3 mb-4' />
             <ReadOnlyFieldHeader title='Defaults' description='Default addresses and contact person' />

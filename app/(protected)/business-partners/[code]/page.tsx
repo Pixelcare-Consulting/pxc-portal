@@ -23,7 +23,8 @@ export default async function BusinessPartnerPage({ params }: { params: Promise<
   const requiredAction = isAdd ? PERMISSIONS_ALLOWED_ACTIONS.CREATE : PERMISSIONS_ALLOWED_ACTIONS.EDIT
   authorizePage(currentUserWithAbility?.ability, requiredAction, PERMISSIONS_CODES.BUSINESS_PARTNERS)
 
-  if (!isAdd && (!result || (!result.ok && result.status === 404))) notFound()
+  //* sap leads belong to the leads module
+  if (!isAdd && (!result || (!result.ok && result.status === 404) || (result.ok && result.data.CardType === 'cLid'))) notFound()
 
   //* any other sap failure goes to the error page instead of an empty form
   if (result && !result.ok) throw new Error(result.message)

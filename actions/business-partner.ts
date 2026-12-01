@@ -7,7 +7,8 @@ import { logger } from '@/lib/logger'
 import { sapFetch, sapFetchAll, sapFetchLookup } from '@/lib/sap/service-layer'
 import { sapString } from '@/lib/sap/endpoints'
 import { buildSapTableQuery, SapTableConfig } from '@/lib/sap/odata'
-import { toSapFailure, withoutNulls } from '@/lib/sap/utils'
+import { toSapFailure } from '@/lib/sap/utils'
+import { createBusinessPartnerInSap } from '@/lib/sap/business-partner'
 import { toBusinessPartnerBody } from '@/lib/business-partner'
 import {
   BusinessPartnerTableParams,
@@ -16,7 +17,7 @@ import {
   businessPartnerTableParamsSchema
 } from '@/schema/business-partner'
 import { PERMISSIONS_ALLOWED_ACTIONS, PERMISSIONS_CODES } from '@/constants/permission'
-import { ACTIVE_OPTIONS, ALL_CURRENCIES, BP_OBJECT_CODE, BP_SUB_TYPES, CARD_TYPE_OPTIONS } from '@/constants/business-partner'
+import { ACTIVE_OPTIONS, ALL_CURRENCIES, BP_CARD_TYPE_OPTIONS, BP_MODULE_BASE_FILTER } from '@/constants/business-partner'
 import {
   SapBPAddress,
   SapBusinessPartner,
@@ -36,7 +37,7 @@ const BP_LIST_SELECT = [
 //* the fields the form and view use, the full entity is about three times bigger
 const BP_DETAIL_SELECT = [
   'CardCode,CardName,CardType,GroupCode,Currency,FederalTaxID,CompanyPrivate,SalesPersonCode',
-  'Phone1,Phone2,Cellular,EmailAddress,BilltoDefault,ShipToDefault,ContactPerson,Valid,Frozen',
+  'Phone1,Phone2,Cellular,EmailAddress,Website,BilltoDefault,ShipToDefault,ContactPerson,Valid,Frozen',
   'CreateDate,CreateTime,UpdateDate,UpdateTime,BPAddresses,ContactEmployees'
 ].join(',')
 
@@ -151,7 +152,7 @@ export async function getDataTableBusinessPartnersSvr(dbCode: string, params: Bu
       columns: {
         CardCode: { field: 'CardCode', type: 'text' },
         CardName: { field: 'CardName', type: 'text' },
-        CardType: { field: 'CardType', type: 'enum', options: CARD_TYPE_OPTIONS },
+        CardType: { field: 'CardType', type: 'enum', options: BP_CARD_TYPE_OPTIONS },
         GroupName: { field: 'GroupCode', type: 'enum', options: groups.map((g) => ({ value: g.Code, label: g.Name })) },
         //* code and name both match, '##' also matches All Currencies
         Currency: {
@@ -182,7 +183,9 @@ export async function getDataTableBusinessPartnersSvr(dbCode: string, params: Bu
       }
     }
 
-    const { $top, $skip, ...query } = buildSapTableQuery(params, config)
+    const { $top, $skip, ...tableQuery } = buildSapTableQuery(params, config)
+    const $filter = tableQuery.$filter ? `${BP_MODULE_BASE_FILTER} and (${tableQuery.$filter})` : BP_MODULE_BASE_FILTER
+    const query = { ...tableQuery, $filter }
     const listQuery = { ...query, $select: BP_LIST_SELECT, $orderby: query.$orderby ?? 'CardCode' }
 
     //* a page comes back as { value }, unwrapped so both branches give a plain row array
@@ -222,6 +225,12 @@ export const getDataTableBusinessPartnersSvrClient = action
   .inputSchema(businessPartnerTableParamsSchema)
   .action(async ({ ctx, parsedInput }) => getDataTableBusinessPartnersSvr(ctx.dbCode, parsedInput))
 
+//* sap leads belong to the leads module, so the bp actions treat them as missing
+async function isSapLead(dbCode: string, cardCode: string) {
+  const result = await sapFetch(dbCode, 'bp.get', { params: { cardCode }, query: { $select: 'CardCode,CardType' } })
+  return result.ok && result.data.CardType === 'cLid'
+}
+
 export const upsertBusinessPartner = action
   .use(authenticationMiddleware)
   .use(tenantMiddleware)
@@ -243,6 +252,11 @@ export const upsertBusinessPartner = action
       //* update business partner
       if (!isCreate) {
         const cardCode = parsedInput.CardCode
+
+        if (await isSapLead(dbCode, cardCode)) {
+          return { status: 404, error: true, message: 'Business partner not found!', action: actionTag }
+        }
+
         const result = await sapFetch(dbCode, 'bp.update', { params: { cardCode }, body })
 
         if (!result.ok) return toSapFailure(result, actionTag)
@@ -250,25 +264,11 @@ export const upsertBusinessPartner = action
         return { status: 200, error: false, message: 'Business partner updated successfully!', data: { businessPartner: { CardCode: cardCode } }, action: actionTag } // prettier-ignore
       }
 
-      //* sap numbers it from the default series of the bp type
-      const series = await sapFetch(dbCode, 'series.default', {
-        body: { DocumentTypeParams: { Document: BP_OBJECT_CODE, DocumentSubType: BP_SUB_TYPES[parsedInput.CardType] } }
-      })
-
-      if (!series.ok) return toSapFailure(series, actionTag)
-
-      //! a manual series needs a typed code, which this form never sends
-      if (series.data.IsManual === 'tYES') {
-        return { status: 400, error: true, message: 'The default SAP numbering series for this BP Type is manual. Set an automatic default series in SAP.', action: actionTag } // prettier-ignore
-      }
-
-      const result = await sapFetch(dbCode, 'bp.create', {
-        body: { ...withoutNulls(body), Series: series.data.Series }
-      })
+      const result = await createBusinessPartnerInSap(dbCode, { ...body, CardType: parsedInput.CardType })
 
       if (!result.ok) return toSapFailure(result, actionTag)
 
-      return { status: 200, error: false, message: 'Business partner created successfully!', data: { businessPartner: { CardCode: result.data.CardCode } }, action: actionTag } // prettier-ignore
+      return { status: 200, error: false, message: 'Business partner created successfully!', data: { businessPartner: { CardCode: result.cardCode } }, action: actionTag } // prettier-ignore
     } catch (err: any) {
       logger.error(err, `[${actionTag}_ERROR]:`)
 
@@ -288,6 +288,10 @@ export const deleteBusinessPartner = action
     }
 
     try {
+      if (await isSapLead(ctx.dbCode, parsedInput.code)) {
+        return { status: 404, error: true, message: 'Business partner not found!', action: actionTag }
+      }
+
       //* sap refuses when the bp has documents, its message goes back as is
       const result = await sapFetch(ctx.dbCode, 'bp.delete', { params: { cardCode: parsedInput.code } })
 
