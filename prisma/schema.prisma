@@ -34,11 +34,17 @@ model User {
     updatedBy Int?
     deletedBy Int?
 
-    role                    Role             @relation(fields: [roleCode], references: [code])
-    sessions                AuthSession[]
-    accounts                Account[]
-    uploadedFileAttachments FileAttachment[] @relation(name: "UploadedFileAttachments")
-    employeeProfiles        UserEmployeeProfile[]
+    role                           Role                     @relation(fields: [roleCode], references: [code])
+    sessions                       AuthSession[]
+    accounts                       Account[]
+    uploadedFileAttachments        FileAttachment[]         @relation(name: "UploadedFileAttachments")
+    employeeProfiles               UserEmployeeProfile[]
+    handledLeads                   Lead[]                   @relation(name: "HandledLeads")
+    ownedOpportunities             Opportunity[]
+    createdLeadStageUpdates        LeadStageUpdate[]        @relation(name: "CreatedLeadStageUpdates")
+    updatedLeadStageUpdates        LeadStageUpdate[]        @relation(name: "UpdatedLeadStageUpdates")
+    createdOpportunityStageUpdates OpportunityStageUpdate[] @relation(name: "CreatedOpportunityStageUpdates")
+    updatedOpportunityStageUpdates OpportunityStageUpdate[] @relation(name: "UpdatedOpportunityStageUpdates")
 
     @@index([roleCode])
     @@index([deletedAt])
@@ -234,11 +240,13 @@ model SapDatabase {
     order    Int     @default(0)
     isActive Boolean @default(true) //* inactive DBs will not be shown
 
-    createdAt        DateTime          @default(now())
-    updatedAt        DateTime          @default(now()) @updatedAt
+    createdAt            DateTime              @default(now())
+    updatedAt            DateTime              @default(now()) @updatedAt
     sapSession           SapSession?
     roleSapDatabases     RoleSapDatabase[]
     userEmployeeProfiles UserEmployeeProfile[]
+    leads                Lead[]
+    opportunities        Opportunity[]
 }
 
 //* the user's sap employee in one database, an empty pick deletes the row
@@ -259,6 +267,355 @@ model UserEmployeeProfile {
 
     @@unique([userCode, dbCode])
     @@index([dbCode])
+}
+
+//* a prospect tracked in the portal before it is pushed to sap
+model Lead {
+    id                         String    @id @default(cuid())
+    code                       Int       @unique @default(autoincrement())
+    dbCode                     String
+    name                       String
+    contactName                String?
+    contactPosition            String?
+    tel1                       String?
+    tel2                       String?
+    mobilePhone                String?
+    email                      String?
+    website                    String?
+    industryCode               String?
+    addressName                String?
+    street                     String?
+    block                      String?
+    city                       String?
+    state                      String? //* sap state code
+    zipCode                    String?
+    country                    String? //* sap country code
+    sourceCode                 String?
+    priorityCode               String?
+    preferredContactMethodCode String?
+    stageCode                  String
+    handledByCode              Int?
+    salesPersonCode            Int? //* sap sales employee code
+    salesPersonName            String?
+    freelancePartner           String?
+    mainProblemToSolve         String?
+    remark                     String?
+    cardCode                   String? //* sap lead code, set on create
+    convertedAt                DateTime?
+    convertedBy                Int?
+
+    createdAt DateTime  @default(now())
+    updatedAt DateTime  @default(now()) @updatedAt
+    deletedAt DateTime?
+    createdBy Int?
+    updatedBy Int?
+    deletedBy Int?
+
+    sapDatabase            SapDatabase       @relation(fields: [dbCode], references: [dbCode], onUpdate: Cascade)
+    industry               RefIndustry?      @relation(fields: [industryCode], references: [code], onUpdate: Cascade)
+    source                 RefSource?        @relation(fields: [sourceCode], references: [code], onUpdate: Cascade)
+    priority               RefPriority?      @relation(fields: [priorityCode], references: [code], onUpdate: Cascade)
+    preferredContactMethod RefContactMethod? @relation(fields: [preferredContactMethodCode], references: [code], onUpdate: Cascade)
+    stage                  RefLeadStage      @relation(fields: [stageCode], references: [code], onUpdate: Cascade)
+    handledBy              User?             @relation(name: "HandledLeads", fields: [handledByCode], references: [code], onUpdate: Cascade)
+    opportunities          Opportunity[]
+    stageUpdates           LeadStageUpdate[]
+
+    @@index([dbCode])
+    @@index([stageCode])
+    @@index([handledByCode])
+    @@index([salesPersonCode])
+    @@index([deletedAt])
+}
+
+enum OpportunityStatus {
+    OPEN
+    WON
+    LOST
+}
+
+//* one deal with a lead or a sap business partner
+model Opportunity {
+    id                String    @id @default(cuid())
+    code              Int       @unique @default(autoincrement())
+    dbCode            String
+    leadCode          Int?
+    cardCode          String?
+    cardName          String? //* name when picked, so lists skip sap
+    title             String
+    description       String?
+    contactName       String?
+    stageCode         String //* status comes from the stage
+    value             Decimal?  @db.Decimal(18, 6)
+    currency          String?
+    expectedCloseDate DateTime?
+    actualCloseDate   DateTime?
+    priorityCode      String?
+    sourceCode        String?
+    ownerCode         Int
+
+    createdAt DateTime  @default(now())
+    updatedAt DateTime  @default(now()) @updatedAt
+    deletedAt DateTime?
+    createdBy Int?
+    updatedBy Int?
+    deletedBy Int?
+
+    sapDatabase  SapDatabase              @relation(fields: [dbCode], references: [dbCode], onUpdate: Cascade)
+    lead         Lead?                    @relation(fields: [leadCode], references: [code], onUpdate: Cascade)
+    stage        RefOpportunityStage      @relation(fields: [stageCode], references: [code], onUpdate: Cascade)
+    priority     RefPriority?             @relation(fields: [priorityCode], references: [code], onUpdate: Cascade)
+    source       RefSource?               @relation(fields: [sourceCode], references: [code], onUpdate: Cascade)
+    owner        User                     @relation(fields: [ownerCode], references: [code], onUpdate: Cascade)
+    products     OpportunityProduct[]
+    stageUpdates OpportunityStageUpdate[]
+
+    @@index([dbCode, cardCode])
+    @@index([leadCode])
+    @@index([stageCode])
+    @@index([ownerCode])
+    @@index([deletedAt])
+}
+
+model OpportunityProduct {
+    opportunityCode Int
+    productCode     String
+
+    opportunity Opportunity       @relation(fields: [opportunityCode], references: [code], onUpdate: Cascade, onDelete: Cascade)
+    product     RefProductService @relation(fields: [productCode], references: [code], onUpdate: Cascade)
+
+    @@id([opportunityCode, productCode])
+    @@index([productCode])
+}
+
+//* one row per lead stage change, only the remarks can be edited later
+model LeadStageUpdate {
+    id            String  @id @default(cuid())
+    leadCode      Int
+    prevStageCode String?
+    newStageCode  String
+    remarks       String?
+
+    createdAt DateTime  @default(now())
+    updatedAt DateTime  @default(now()) @updatedAt
+    deletedAt DateTime?
+    createdBy Int?
+    updatedBy Int?
+    deletedBy Int?
+
+    lead      Lead          @relation(fields: [leadCode], references: [code], onUpdate: Cascade, onDelete: Cascade)
+    prevStage RefLeadStage? @relation(name: "PreviousLeadStageUpdates", fields: [prevStageCode], references: [code], onUpdate: Cascade)
+    newStage  RefLeadStage  @relation(name: "NewLeadStageUpdates", fields: [newStageCode], references: [code], onUpdate: Cascade)
+
+    createdByUser User? @relation(name: "CreatedLeadStageUpdates", fields: [createdBy], references: [code], onUpdate: Cascade)
+    updatedByUser User? @relation(name: "UpdatedLeadStageUpdates", fields: [updatedBy], references: [code], onUpdate: Cascade)
+
+    @@index([leadCode])
+    @@index([prevStageCode])
+    @@index([newStageCode])
+    @@index([createdBy])
+    @@index([updatedBy])
+    @@index([deletedAt])
+}
+
+//* one row per opportunity stage change, only the remarks can be edited later
+model OpportunityStageUpdate {
+    id              String  @id @default(cuid())
+    opportunityCode Int
+    prevStageCode   String?
+    newStageCode    String
+    remarks         String?
+
+    createdAt DateTime  @default(now())
+    updatedAt DateTime  @default(now()) @updatedAt
+    deletedAt DateTime?
+    createdBy Int?
+    updatedBy Int?
+    deletedBy Int?
+
+    opportunity Opportunity          @relation(fields: [opportunityCode], references: [code], onUpdate: Cascade, onDelete: Cascade)
+    prevStage   RefOpportunityStage? @relation(name: "PreviousOpportunityStageUpdates", fields: [prevStageCode], references: [code], onUpdate: Cascade)
+    newStage    RefOpportunityStage  @relation(name: "NewOpportunityStageUpdates", fields: [newStageCode], references: [code], onUpdate: Cascade)
+
+    createdByUser User? @relation(name: "CreatedOpportunityStageUpdates", fields: [createdBy], references: [code], onUpdate: Cascade)
+    updatedByUser User? @relation(name: "UpdatedOpportunityStageUpdates", fields: [updatedBy], references: [code], onUpdate: Cascade)
+
+    @@index([opportunityCode])
+    @@index([prevStageCode])
+    @@index([newStageCode])
+    @@index([createdBy])
+    @@index([updatedBy])
+    @@index([deletedAt])
+}
+
+model RefLeadStage {
+    id          String  @id @default(cuid())
+    code        String  @unique
+    name        String
+    description String?
+    color       String?
+    sortOrder   Int     @default(0)
+    isSystem    Boolean @default(false)
+    isActive    Boolean @default(true)
+    isDefault   Boolean @default(false)
+
+    createdAt DateTime  @default(now())
+    updatedAt DateTime  @default(now()) @updatedAt
+    deletedAt DateTime?
+    createdBy Int?
+    updatedBy Int?
+    deletedBy Int?
+
+    leads                Lead[]
+    previousStageUpdates LeadStageUpdate[] @relation(name: "PreviousLeadStageUpdates")
+    newStageUpdates      LeadStageUpdate[] @relation(name: "NewLeadStageUpdates")
+
+    @@index([deletedAt, isActive])
+}
+
+model RefIndustry {
+    id          String  @id @default(cuid())
+    code        String  @unique
+    name        String
+    description String?
+    color       String?
+    sortOrder   Int     @default(0)
+    isSystem    Boolean @default(false)
+    isActive    Boolean @default(true)
+    isDefault   Boolean @default(false)
+
+    createdAt DateTime  @default(now())
+    updatedAt DateTime  @default(now()) @updatedAt
+    deletedAt DateTime?
+    createdBy Int?
+    updatedBy Int?
+    deletedBy Int?
+
+    leads Lead[]
+
+    @@index([deletedAt, isActive])
+}
+
+model RefContactMethod {
+    id          String  @id @default(cuid())
+    code        String  @unique
+    name        String
+    description String?
+    color       String?
+    sortOrder   Int     @default(0)
+    isSystem    Boolean @default(false)
+    isActive    Boolean @default(true)
+    isDefault   Boolean @default(false)
+
+    createdAt DateTime  @default(now())
+    updatedAt DateTime  @default(now()) @updatedAt
+    deletedAt DateTime?
+    createdBy Int?
+    updatedBy Int?
+    deletedBy Int?
+
+    leads Lead[]
+
+    @@index([deletedAt, isActive])
+}
+
+model RefSource {
+    id          String  @id @default(cuid())
+    code        String  @unique
+    name        String
+    description String?
+    color       String?
+    sortOrder   Int     @default(0)
+    isSystem    Boolean @default(false)
+    isActive    Boolean @default(true)
+    isDefault   Boolean @default(false)
+
+    createdAt DateTime  @default(now())
+    updatedAt DateTime  @default(now()) @updatedAt
+    deletedAt DateTime?
+    createdBy Int?
+    updatedBy Int?
+    deletedBy Int?
+
+    leads         Lead[]
+    opportunities Opportunity[]
+
+    @@index([deletedAt, isActive])
+}
+
+model RefPriority {
+    id          String  @id @default(cuid())
+    code        String  @unique
+    name        String
+    description String?
+    color       String?
+    sortOrder   Int     @default(0)
+    isSystem    Boolean @default(false)
+    isActive    Boolean @default(true)
+    isDefault   Boolean @default(false)
+
+    createdAt DateTime  @default(now())
+    updatedAt DateTime  @default(now()) @updatedAt
+    deletedAt DateTime?
+    createdBy Int?
+    updatedBy Int?
+    deletedBy Int?
+
+    leads         Lead[]
+    opportunities Opportunity[]
+
+    @@index([deletedAt, isActive])
+}
+
+model RefProductService {
+    id          String  @id @default(cuid())
+    code        String  @unique
+    name        String
+    description String?
+    color       String?
+    sortOrder   Int     @default(0)
+    isSystem    Boolean @default(false)
+    isActive    Boolean @default(true)
+    isDefault   Boolean @default(false)
+
+    createdAt DateTime  @default(now())
+    updatedAt DateTime  @default(now()) @updatedAt
+    deletedAt DateTime?
+    createdBy Int?
+    updatedBy Int?
+    deletedBy Int?
+
+    opportunityProducts OpportunityProduct[]
+
+    @@index([deletedAt, isActive])
+}
+
+//* uncommon reference, adds probability and status
+model RefOpportunityStage {
+    id          String            @id @default(cuid())
+    code        String            @unique
+    name        String
+    description String?
+    color       String?
+    probability Int               @default(0) //* win percent, 0 to 100
+    status      OpportunityStatus @default(OPEN) //* the status of every opportunity in this stage
+    sortOrder   Int               @default(0)
+    isSystem    Boolean           @default(false)
+    isActive    Boolean           @default(true)
+    isDefault   Boolean           @default(false)
+
+    createdAt DateTime  @default(now())
+    updatedAt DateTime  @default(now()) @updatedAt
+    deletedAt DateTime?
+    createdBy Int?
+    updatedBy Int?
+    deletedBy Int?
+
+    opportunities        Opportunity[]
+    previousStageUpdates OpportunityStageUpdate[] @relation(name: "PreviousOpportunityStageUpdates")
+    newStageUpdates      OpportunityStageUpdate[] @relation(name: "NewOpportunityStageUpdates")
+
+    @@index([deletedAt, isActive])
 }
 
 model SapSession {

@@ -7,6 +7,9 @@ import { betterAuth } from 'better-auth'
 import { logger } from '@/lib/logger'
 import { DEFAULT_PERMISSIONS } from '@/constants/permission'
 import { DEFAULT_ROLES } from '@/constants/role'
+import { DEFAULT_REF_COMMONS, DEFAULT_REF_OPPORTUNITY_STAGES, REF_COMMON_MODELS } from '@/constants/references'
+import { RefCommonDelegate } from '@/types/references'
+import { dash } from 'radash'
 
 const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL })
 const db = new PrismaClient({ adapter })
@@ -65,6 +68,31 @@ async function main() {
         isSystem: true,
         isDefaultPasswordChanged: true
       }
+    })
+
+    //* create default reference data
+    logger.info('Create default reference data...')
+    const SYSTEM_ADMIN_USER_CODE = 1
+
+    for (const { key, data } of DEFAULT_REF_COMMONS) {
+      if (data.length === 0) continue
+
+      const model = db[REF_COMMON_MODELS[key]] as unknown as RefCommonDelegate
+
+      logger.info(` Create ${dash(key).replace(/-/g, ' ').toLowerCase()} reference data...`)
+      await model.createMany({
+        data: data.map((refCommon) => ({ ...refCommon, createdBy: SYSTEM_ADMIN_USER_CODE, updatedBy: SYSTEM_ADMIN_USER_CODE }))
+      })
+    }
+
+    //* uncommon references
+    logger.info(' Create ref opportunity stage reference data...')
+    await db.refOpportunityStage.createMany({
+      data: DEFAULT_REF_OPPORTUNITY_STAGES.map((stage) => ({
+        ...stage,
+        createdBy: SYSTEM_ADMIN_USER_CODE,
+        updatedBy: SYSTEM_ADMIN_USER_CODE
+      }))
     })
 
     logger.info('Database seeded successfully!')
