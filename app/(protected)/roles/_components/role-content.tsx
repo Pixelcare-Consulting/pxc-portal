@@ -165,7 +165,7 @@ export default function RoleContent() {
 
   const { table, params, setData, setRowCount, isShowDeleted, setIsShowDeleted, refreshKey, refetch, refreshTable } = useDataTableServer({
     columns,
-    initialState: DEFAULT_TABLE_INITIAL_STATE,
+    initialState: { ...DEFAULT_TABLE_INITIAL_STATE, columnVisibility: { createdAt: false, updatedAt: false } },
     getRowId: (row) => row.id
   })
 
