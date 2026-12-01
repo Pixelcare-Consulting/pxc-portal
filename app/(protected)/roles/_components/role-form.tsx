@@ -28,6 +28,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { type RoleForm, roleFormSchema } from '@/schema/role'
 import TextareaField from '@/components/forms/textarea-field'
 import { useRolePermissions } from '@/hooks/safe-actions/role-permission'
+import { useSubmitGuard } from '@/hooks/use-submit-guard'
 import { usePermissions } from '@/hooks/safe-actions/permission'
 import { useRoleReports } from '@/hooks/safe-actions/role-report'
 import { useSubmitIntent } from '@/hooks/use-submit-intent'
@@ -82,6 +83,8 @@ export default function RoleForm({ pageMetaData, role }: RoleFormProps) {
   const upsertRoleAction = useAction(upsertRole)
 
   const { intent, setIntent, consumeIntent } = useSubmitIntent()
+
+  const guardSubmit = useSubmitGuard()
 
   const values = useMemo(() => {
     if (role) {
@@ -179,7 +182,7 @@ export default function RoleForm({ pageMetaData, role }: RoleFormProps) {
     replace(next)
   }
 
-  const handleSubmit = async (formValues: RoleForm) => {
+  const handleSubmit = guardSubmit(async (formValues: RoleForm) => {
     const submitIntent = consumeIntent()
 
     if (formValues.key === SUPER_USER_ROLE_KEY) {
@@ -222,7 +225,7 @@ export default function RoleForm({ pageMetaData, role }: RoleFormProps) {
       logger.error(err, '[ROLE_FORM_HANDLE_SUBMIT_ERROR]:')
       toast.error('Something went wrong! Please try again later.')
     }
-  }
+  })
 
   //* seed the form with existing permissions
   useEffect(() => {

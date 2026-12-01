@@ -1,6 +1,7 @@
 'use client'
 
 import { FormProvider, useForm, useFormState } from 'react-hook-form'
+import { useSubmitGuard } from '@/hooks/use-submit-guard'
 import { zodResolver } from '@hookform/resolvers/zod'
 
 import { getUserByCode, updateBasicInfo } from '@/actions/user'
@@ -47,7 +48,9 @@ export default function ProfileBasicInfoForm({ user }: ProfileBasicInfoFormProps
 
   const updateBasicInfoAction = useAction(updateBasicInfo)
 
-  const handleSubmit = async (formData: BasicInfoForm) => {
+  const guardSubmit = useSubmitGuard()
+
+  const handleSubmit = guardSubmit(async (formData: BasicInfoForm) => {
     try {
       const response = await updateBasicInfoAction.executeAsync(formData)
       const result = response?.data
@@ -78,7 +81,7 @@ export default function ProfileBasicInfoForm({ user }: ProfileBasicInfoFormProps
       logger.error(error, '[BASIC_INFO_HANDLE_SUBMIT_ERROR]:')
       toast.error('Something went wrong! Please try again later.')
     }
-  }
+  })
 
   const handleCancel = () => {
     form.reset()

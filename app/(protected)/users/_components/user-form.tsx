@@ -23,6 +23,7 @@ import InputField from '@/components/forms/input-field'
 import ContentWrapper from '@/components/content-wrapper'
 import LoadingButton from '@/components/forms/button-field'
 import { useRoles } from '@/hooks/safe-actions/role'
+import { useSubmitGuard } from '@/hooks/use-submit-guard'
 import { useSubmitIntent } from '@/hooks/use-submit-intent'
 import { toFormOption, toFormOptions, withCurrentOption } from '@/lib/form'
 import { ComboboxField } from '@/components/forms/combobox-field'
@@ -111,6 +112,8 @@ export default function UserForm({ pageMetaData, user, currentDbCode }: UserForm
 
   const { intent, setIntent, consumeIntent } = useSubmitIntent()
 
+  const guardSubmit = useSubmitGuard()
+
   const roles = useRoles()
 
   //* the picker lists live roles only, a user already on a deleted role keeps it selectable
@@ -119,7 +122,7 @@ export default function UserForm({ pageMetaData, user, currentDbCode }: UserForm
     [roles, user]
   )
 
-  const handleSubmit = async (formValues: UserForm) => {
+  const handleSubmit = guardSubmit(async (formValues: UserForm) => {
     const submitIntent = consumeIntent()
 
     try {
@@ -161,7 +164,7 @@ export default function UserForm({ pageMetaData, user, currentDbCode }: UserForm
       logger.error(err, '[USER_FORM_HANDLE_SUBMIT_ERROR]:')
       toast.error('Something went wrong! Please try again later.')
     }
-  }
+  })
 
   return (
     <FormProvider {...form}>

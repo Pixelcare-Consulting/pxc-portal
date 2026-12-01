@@ -1,6 +1,7 @@
 'use client'
 
 import { FormProvider, useForm, useFormState } from 'react-hook-form'
+import { useSubmitGuard } from '@/hooks/use-submit-guard'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useAction } from 'next-safe-action/hooks'
 import { isEmpty } from 'radash'
@@ -33,9 +34,11 @@ export default function ChangePasswordForm() {
   })
 
   const changePasswordAction = useAction(changePassword)
+
+  const guardSubmit = useSubmitGuard()
   const formState = useFormState({ control: form.control })
 
-  const handleSubmit = async (formData: ChangePasswordForm) => {
+  const handleSubmit = guardSubmit(async (formData: ChangePasswordForm) => {
     try {
       const response = await changePasswordAction.executeAsync(formData)
       const result = response?.data
@@ -70,7 +73,7 @@ export default function ChangePasswordForm() {
       logger.error(error, '[CHANGE_PASSWORD_HANDLE_SUBMIT_ERROR]:')
       toast.error('Something went wrong! Please try again later.')
     }
-  }
+  })
 
   return (
     <FormProvider {...form}>
