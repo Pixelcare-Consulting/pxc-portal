@@ -1,3 +1,4 @@
+import { createId } from '@paralleldrive/cuid2'
 import { addDays, format, parseISO, startOfDay } from 'date-fns'
 
 import { QuotationLineRow, QuotationRow, SalesQuotationForm } from '@/schema/sales-quotation'
@@ -24,10 +25,15 @@ export function formatAmount(n: number, currency?: string | null) {
 //* 10 becomes 0.1
 const toRate = (percent: number) => divide(percent, 100)
 
+//! not crypto.randomUUID, it is missing on plain http hosts
+export function newRowKey() {
+  return createId()
+}
+
 export function newLineRow(): QuotationLineRow {
   return {
     kind: 'line',
-    key: crypto.randomUUID(),
+    key: newRowKey(),
     LineNum: null,
     ItemCode: '',
     ItemDescription: '',
@@ -41,7 +47,7 @@ export function newLineRow(): QuotationLineRow {
 }
 
 export function newTextRow(): QuotationRow {
-  return { kind: 'text', key: crypto.randomUUID(), LineText: '' }
+  return { kind: 'text', key: newRowKey(), LineText: '' }
 }
 
 //* the rate in force on a date, the latest line that started on or before it
@@ -124,14 +130,14 @@ export function fromSapDocumentRows(lines: SapDocumentLine[], specials: SapDocum
     .filter((special) => special.LineType === 'dslt_Text')
     .toSorted((a, b) => a.AfterLineNumber - b.AfterLineNumber || (a.OrderNumber ?? 0) - (b.OrderNumber ?? 0))
   const textsAfter = (index: number): QuotationRow[] =>
-    texts.filter((t) => t.AfterLineNumber === index).map((t) => ({ kind: 'text', key: crypto.randomUUID(), LineText: t.LineText ?? '' }))
+    texts.filter((t) => t.AfterLineNumber === index).map((t) => ({ kind: 'text', key: newRowKey(), LineText: t.LineText ?? '' }))
 
   const rows: QuotationRow[] = [...textsAfter(-1)]
 
   ;(lines ?? []).forEach((line, index) => {
     rows.push({
       kind: 'line',
-      key: crypto.randomUUID(),
+      key: newRowKey(),
       LineNum: line.LineNum ?? null,
       ItemCode: line.ItemCode ?? '',
       ItemDescription: line.ItemDescription ?? '',
@@ -149,7 +155,7 @@ export function fromSapDocumentRows(lines: SapDocumentLine[], specials: SapDocum
   const lastIndex = (lines ?? []).length - 1
   texts
     .filter((t) => t.AfterLineNumber > lastIndex)
-    .forEach((t) => rows.push({ kind: 'text', key: crypto.randomUUID(), LineText: t.LineText ?? '' }))
+    .forEach((t) => rows.push({ kind: 'text', key: newRowKey(), LineText: t.LineText ?? '' }))
 
   return rows
 }
