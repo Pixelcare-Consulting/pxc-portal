@@ -15,9 +15,14 @@ export const PERMISSIONS_CODES = {
   ROLES: 'p-roles',
   USERS: 'p-users',
   SETTINGS: 'p-settings',
+  REFERENCES: 'p-references',
   BUSINESS_PARTNERS: 'p-business-partners',
   ITEMS: 'p-items',
   SALES_QUOTATIONS: 'p-sales-quotations',
+  LEADS: 'p-leads',
+  OPPORTUNITIES: 'p-opportunities',
+  LEAD_STAGE_UPDATES: 'p-lead-stage-updates',
+  OPPORTUNITY_STAGE_UPDATES: 'p-opportunity-stage-updates',
   TEST: 'p-test'
 } as const
 
@@ -50,6 +55,15 @@ export const DEFAULT_PERMISSIONS: PermissionCreateManyInput[] = [
     allowedActions: ['view', 'create', 'edit', 'delete', 'restore', 'export']
   },
   {
+    code: PERMISSIONS_CODES['REFERENCES'],
+    name: 'References',
+    description: 'References Module',
+    isParent: false,
+    parentCode: null,
+    isSystem: true,
+    allowedActions: ['view', 'create', 'edit', 'delete', 'restore', 'export']
+  },
+  {
     code: PERMISSIONS_CODES['BUSINESS_PARTNERS'],
     name: 'Business Partners',
     description: 'SAP Business Partners Module',
@@ -75,5 +89,41 @@ export const DEFAULT_PERMISSIONS: PermissionCreateManyInput[] = [
     parentCode: null,
     isSystem: true,
     allowedActions: ['view', 'create', 'edit', 'export']
+  },
+  {
+    code: PERMISSIONS_CODES['LEADS'],
+    name: 'Leads',
+    description: 'Leads Module',
+    isParent: false,
+    parentCode: null,
+    isSystem: true,
+    allowedActions: ['view', 'create', 'edit', 'delete', 'restore', 'export']
+  },
+  {
+    code: PERMISSIONS_CODES['OPPORTUNITIES'],
+    name: 'Opportunities',
+    description: 'Opportunities Module',
+    isParent: false,
+    parentCode: null,
+    isSystem: true,
+    allowedActions: ['view', 'create', 'edit', 'delete', 'restore', 'export']
+  },
+  {
+    code: PERMISSIONS_CODES['LEAD_STAGE_UPDATES'],
+    name: 'Lead Stage Updates',
+    description: 'Moving a lead to a new stage, and its history',
+    isParent: false,
+    parentCode: null,
+    isSystem: true,
+    allowedActions: ['view', 'create', 'edit']
+  },
+  {
+    code: PERMISSIONS_CODES['OPPORTUNITY_STAGE_UPDATES'],
+    name: 'Opportunity Stage Updates',
+    description: 'Moving an opportunity to a new stage, and its history',
+    isParent: false,
+    parentCode: null,
+    isSystem: true,
+    allowedActions: ['view', 'create', 'edit']
   }
 ]

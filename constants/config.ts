@@ -75,6 +75,22 @@ export const MENU_GROUPS: MenuGroup[] = [
         actions: [PERMISSIONS_ALLOWED_ACTIONS.VIEW]
       },
       {
+        title: 'Leads',
+        url: '/leads',
+        icon: Icons.userSearch,
+        items: [],
+        subjects: PERMISSIONS_CODES.LEADS,
+        actions: [PERMISSIONS_ALLOWED_ACTIONS.VIEW]
+      },
+      {
+        title: 'Opportunities',
+        url: '/opportunities',
+        icon: Icons.briefcase,
+        items: [],
+        subjects: PERMISSIONS_CODES.OPPORTUNITIES,
+        actions: [PERMISSIONS_ALLOWED_ACTIONS.VIEW]
+      },
+      {
         title: 'Items',
         url: '/items',
         icon: Icons.package,
