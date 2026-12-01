@@ -10,7 +10,7 @@ import { toast } from 'sonner'
 import { getItemDefaultsClient } from '@/actions/sales-quotation'
 import { QuotationLineRow, QuotationRow, SalesQuotationForm } from '@/schema/sales-quotation'
 import { SapDocType, SapVatGroup } from '@/types/sap'
-import { computeLineTotal, formatAmount, newLineRow, newTextRow } from '@/lib/sales-quotation'
+import { computeLineTotal, formatAmount, newLineRow, newRowKey, newTextRow } from '@/lib/sales-quotation'
 import { withCurrentOption } from '@/lib/form'
 import { logger } from '@/lib/logger'
 import { cn } from '@/lib/utils'
@@ -151,7 +151,7 @@ export default function QuotationLinesTable({ docType, priceList, vatGroups, isL
 
   const duplicateRow = (index: number) => {
     const row = form.getValues(`rows.${index}`)
-    insertRow(index + 1, row.kind === 'line' ? { ...row, key: crypto.randomUUID(), LineNum: null } : { ...row, key: crypto.randomUUID() })
+    insertRow(index + 1, row.kind === 'line' ? { ...row, key: newRowKey(), LineNum: null } : { ...row, key: newRowKey() })
   }
 
   const rowsError = form.formState.errors.rows?.message ?? form.formState.errors.rows?.root?.message
