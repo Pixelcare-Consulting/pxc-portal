@@ -156,7 +156,7 @@ export function fromSapDocumentRows(lines: SapDocumentLine[], specials: SapDocum
 
 const toSapDate = (date: Date) => format(date, 'yyyy-MM-dd')
 
-//* form values to the service layer body, customer and type only go on create, owner only when the caller allows it
+//* form values to the service layer body, bp and type only go on create, owner only when the caller allows it
 export function toSalesQuotationBody(form: SalesQuotationForm, isCreate: boolean, isOwnerIncluded: boolean): SapQuotationBody {
   const { DocumentLines, DocumentSpecialLines } = toSapDocumentRows(form.rows, form.DocType)
 

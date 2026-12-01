@@ -5,7 +5,7 @@ import { DataTableParams } from '@/schema/data-table'
 import { SalesQuotationTableLookups, SalesQuotationTableParams } from '@/schema/sales-quotation'
 import { SafeActionHook } from '@/types/safe-action'
 import {
-  getDataTableCustomersSvrClient,
+  getDataTableQuotationBpsSvrClient,
   getDataTableGLAccountsSvrClient,
   getDataTableSalesItemsSvrClient,
   getDataTableSalesQuotationsSvrClient,
@@ -32,7 +32,7 @@ export function useSalesQuotationLookups(dependencies?: any[]) {
 type TableResult = { data: any[]; rowCount: number; error: string | null }
 
 //* one server table runner, waits until isReady then reruns on paging, sorting and filters
-function useServerTable(actionFn: any, params: DataTableParams, hook: SafeActionHook, isReady: boolean, dependencies?: any[]) {
+export function useServerTable(actionFn: any, params: DataTableParams, hook: SafeActionHook, isReady: boolean, dependencies?: any[]) {
   const { execute, executeAsync, isExecuting, result } = useAction(actionFn)
 
   const filtersKey = JSON.stringify([params.globalFilter, params.columnFilters])
@@ -73,8 +73,8 @@ export function useDataTableSalesQuotationsSvr(
   return useServerTable(getDataTableSalesQuotationsSvrClient, params as SalesQuotationTableParams, hook, !!params.lookups, dependencies)
 }
 
-export function useDataTableCustomersSvr(params: DataTableParams, hook: SafeActionHook, isEnabled: boolean) {
-  return useServerTable(getDataTableCustomersSvrClient, params, hook, isEnabled)
+export function useDataTableQuotationBpsSvr(params: DataTableParams, hook: SafeActionHook, isEnabled: boolean) {
+  return useServerTable(getDataTableQuotationBpsSvrClient, params, hook, isEnabled)
 }
 
 export function useDataTableSalesItemsSvr(params: DataTableParams, hook: SafeActionHook, isEnabled: boolean) {

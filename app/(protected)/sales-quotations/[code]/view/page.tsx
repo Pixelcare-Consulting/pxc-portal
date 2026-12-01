@@ -2,7 +2,7 @@ import { notFound } from 'next/navigation'
 
 import { getCurrentUserWithAbility } from '@/actions/user'
 import {
-  getCustomerDefaults,
+  getBpDefaults,
   getOwnerName,
   getQuotationSeriesName,
   getSalesQuotationByDocEntry,
@@ -49,13 +49,13 @@ export default async function SalesQuotationViewPage({ params }: { params: Promi
 
   const quotation = result.data
 
-  const [ownerName, seriesName, customer] = await Promise.all([
+  const [ownerName, seriesName, bp] = await Promise.all([
     getOwnerName(dbCode, quotation.DocumentsOwner),
     getQuotationSeriesName(dbCode, quotation.Series),
-    getCustomerDefaults(dbCode, quotation.CardCode)
+    getBpDefaults(dbCode, quotation.CardCode)
   ])
 
-  const contactName = customer?.contacts.find((c) => c.InternalCode === quotation.ContactPersonCode)?.Name ?? null
+  const contactName = bp?.contacts.find((c) => c.InternalCode === quotation.ContactPersonCode)?.Name ?? null
 
   return (
     <ContentContainer>

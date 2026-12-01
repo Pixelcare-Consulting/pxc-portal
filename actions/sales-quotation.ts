@@ -13,7 +13,7 @@ import { toSalesQuotationBody } from '@/lib/sales-quotation'
 import { DataTableParams, dataTableParamsSchema } from '@/schema/data-table'
 import {
   SalesQuotationTableParams,
-  customerPickerParamsSchema,
+  quotationBpPickerParamsSchema,
   itemPickerParamsSchema,
   salesQuotationDocEntrySchema,
   salesQuotationFormSchema,
@@ -39,7 +39,8 @@ import {
 const QUOTATION_LIST_SELECT =
   'DocEntry,DocNum,Series,CardCode,CardName,DocDate,DocDueDate,DocumentStatus,Cancelled,SalesPersonCode,DocCurrency,DocTotal'
 
-const CUSTOMER_BASE_FILTER = "CardType eq 'cCustomer' and Valid eq 'tYES' and Frozen eq 'tNO'"
+//* sap leads can be quoted too, they convert to customers later
+const QUOTATION_BP_BASE_FILTER = "(CardType eq 'cCustomer' or CardType eq 'cLid') and Valid eq 'tYES' and Frozen eq 'tNO'"
 const SALES_ITEM_BASE_FILTER = "SalesItem eq 'tYES' and Valid eq 'tYES' and Frozen eq 'tNO'"
 
 //* active account means postable in sap, title accounts are tNO, frozen ones are inactive
@@ -61,7 +62,7 @@ export type SalesQuotationRow = Pick<
   | 'DocTotal'
 > & { DocNo: string; SalesEmployeeName: string | null }
 
-export type CustomerPickerRow = Pick<SapBusinessPartner, 'CardCode' | 'CardName' | 'Currency'>
+export type QuotationBpPickerRow = Pick<SapBusinessPartner, 'CardCode' | 'CardName' | 'CardType' | 'Currency'>
 export type ItemPickerRow = Pick<SapItem, 'ItemCode' | 'ItemName'>
 
 export type SalesQuotationLookups = {
@@ -73,7 +74,7 @@ export type SalesQuotationLookups = {
   series: QuotationSeries[]
 }
 
-export type CustomerDefaults = {
+export type BpDefaults = {
   CardCode: string
   CardName: string
   Currency: string | null
@@ -352,7 +353,7 @@ export const getDataTableSalesQuotationsSvrClient = action
   .inputSchema(salesQuotationTableParamsSchema)
   .action(async ({ ctx, parsedInput }) => getDataTableSalesQuotationsSvr(ctx.dbCode, parsedInput))
 
-export async function getDataTableCustomersSvr(dbCode: string, params: DataTableParams) {
+export async function getDataTableQuotationBpsSvr(dbCode: string, params: DataTableParams) {
   try {
     const config: SapTableConfig = {
       globalColumns: ['CardCode', 'CardName'],
@@ -362,34 +363,35 @@ export async function getDataTableCustomersSvr(dbCode: string, params: DataTable
     }
 
     const { $top, $skip, ...query } = buildSapTableQuery({ ...params, isExport: false }, config)
-    const $filter = query.$filter ? `${CUSTOMER_BASE_FILTER} and (${query.$filter})` : CUSTOMER_BASE_FILTER
+    const $filter = query.$filter ? `${QUOTATION_BP_BASE_FILTER} and (${query.$filter})` : QUOTATION_BP_BASE_FILTER
 
     const [list, count] = await Promise.all([
-      sapFetch(dbCode, 'bp.list', { query: { ...query, $filter, $select: 'CardCode,CardName,Currency', $orderby: query.$orderby ?? 'CardCode', $top, $skip } }), // prettier-ignore
+      sapFetch(dbCode, 'bp.list', { query: { ...query, $filter, $select: 'CardCode,CardName,CardType,Currency', $orderby: query.$orderby ?? 'CardCode', $top, $skip } }), // prettier-ignore
       sapFetch(dbCode, 'bp.count', { query: { $filter } })
     ])
 
     if (!list.ok) throw new Error(list.message)
 
-    const data: CustomerPickerRow[] = list.data.value
+    const data: QuotationBpPickerRow[] = list.data.value
     return { data, rowCount: count.ok ? Number(count.data) : data.length, error: null as string | null }
   } catch (err: any) {
     logger.error(err, '[GET_DATA_TABLE_CUSTOMERS_ERROR]:')
     return {
-      data: [] as CustomerPickerRow[],
+      data: [] as QuotationBpPickerRow[],
       rowCount: 0,
-      error: err instanceof Error ? err.message : 'Could not load customers from SAP.'
+      error: err instanceof Error ? err.message : 'Could not load business partners from SAP.'
     }
   }
 }
 
-export const getDataTableCustomersSvrClient = action
+export const getDataTableQuotationBpsSvrClient = action
   .use(authenticationMiddleware)
   .use(tenantMiddleware)
-  .inputSchema(customerPickerParamsSchema)
+  .inputSchema(quotationBpPickerParamsSchema)
   .action(async ({ ctx, parsedInput }) => {
-    if (!canWriteQuotation(ctx.ability)) return { data: [] as CustomerPickerRow[], rowCount: 0, error: 'You are not allowed to do this!' }
-    return getDataTableCustomersSvr(ctx.dbCode, parsedInput)
+    if (!canWriteQuotation(ctx.ability))
+      return { data: [] as QuotationBpPickerRow[], rowCount: 0, error: 'You are not allowed to do this!' }
+    return getDataTableQuotationBpsSvr(ctx.dbCode, parsedInput)
   })
 
 export async function getDataTableSalesItemsSvr(dbCode: string, params: DataTableParams) {
@@ -428,8 +430,8 @@ export const getDataTableSalesItemsSvrClient = action
     return getDataTableSalesItemsSvr(ctx.dbCode, parsedInput)
   })
 
-//* what the form fills in when a customer is picked or loaded
-export async function getCustomerDefaults(dbCode: string | null, cardCode?: string | null): Promise<CustomerDefaults | null> {
+//* what the form fills in when a bp is picked or loaded
+export async function getBpDefaults(dbCode: string | null, cardCode?: string | null): Promise<BpDefaults | null> {
   if (!dbCode || !cardCode) return null
 
   const result = await sapFetch(dbCode, 'bp.get', {
@@ -457,13 +459,13 @@ export async function getCustomerDefaults(dbCode: string | null, cardCode?: stri
   }
 }
 
-export const getCustomerDefaultsClient = action
+export const getBpDefaultsClient = action
   .use(authenticationMiddleware)
   .use(tenantMiddleware)
   .inputSchema(z.object({ cardCode: z.string().trim().min(1) }))
-  .action(async ({ ctx, parsedInput }) => getCustomerDefaults(ctx.dbCode, parsedInput.cardCode))
+  .action(async ({ ctx, parsedInput }) => getBpDefaults(ctx.dbCode, parsedInput.cardCode))
 
-//* name, tax code and the price from the customer's price list, else list 1
+//* name, tax code and the price from the bp's price list, else list 1
 export async function getItemDefaults(dbCode: string, itemCode: string, priceList?: number | null) {
   const result = await sapFetch(dbCode, 'items.get', {
     params: { itemCode },

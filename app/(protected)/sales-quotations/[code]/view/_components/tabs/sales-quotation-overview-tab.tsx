@@ -43,12 +43,12 @@ export default function SalesQuotationOverviewTab({
         <Row className='w-full' gap={5}>
           {/* //* general */}
           <Column>
-            <ReadOnlyFieldHeader title='General' description='Customer and reference details of the quotation' />
+            <ReadOnlyFieldHeader title='General' description='Business partner and reference details of the quotation' />
             <Separator className='mt-4' />
           </Column>
 
           <Column md={6} lg={3}>
-            <ReadOnlyField title='Customer' value={quotation.CardCode}>
+            <ReadOnlyField title='Business Partner' value={quotation.CardCode}>
               <Copy value={quotation.CardCode} />
             </ReadOnlyField>
           </Column>
@@ -124,7 +124,7 @@ export default function SalesQuotationOverviewTab({
           {/* //* logistics */}
           <Column>
             <Separator className='mt-3 mb-4' />
-            <ReadOnlyFieldHeader title='Logistics' description='Billing address of the customer' />
+            <ReadOnlyFieldHeader title='Logistics' description='Billing address of the business partner' />
           </Column>
 
           <Column md={6} lg={3}>

@@ -64,15 +64,15 @@ export default function SalesQuotationContent() {
     },
     {
       accessorKey: 'CardCode',
-      header: ({ column }) => <DataTableColumnHeader column={column} title='Customer Code' />,
+      header: ({ column }) => <DataTableColumnHeader column={column} title='BP Code' />,
       cell: ({ row: { original: data } }) => <DataTableTextCell value={data.CardCode} highlight={table.getState().globalFilter} />,
-      meta: { title: 'Customer Code', exportValue: (row) => row.CardCode }
+      meta: { title: 'BP Code', exportValue: (row) => row.CardCode }
     },
     {
       accessorKey: 'CardName',
-      header: ({ column }) => <DataTableColumnHeader column={column} title='Customer Name' />,
+      header: ({ column }) => <DataTableColumnHeader column={column} title='BP Name' />,
       cell: ({ row: { original: data } }) => <DataTableTextCell value={data.CardName} highlight={table.getState().globalFilter} />,
-      meta: { title: 'Customer Name', exportValue: (row) => row.CardName }
+      meta: { title: 'BP Name', exportValue: (row) => row.CardName }
     },
     {
       accessorKey: 'DocDate',

@@ -35,7 +35,7 @@ export const salesQuotationFormSchema = z
   .object({
     DocEntry: z.number().int().nullable(), //* null on create, sap assigns it
     DocType: z.enum(['dDocument_Items', 'dDocument_Service'], { message: 'Item/Service Type is required' }),
-    CardCode: z.string().trim().min(1, 'Customer is required'),
+    CardCode: z.string().trim().min(1, 'Business partner is required'),
     CardName: text(100),
     //* a cleared picker sends '', which must stay null and not become 0
     ContactPersonCode: z.preprocess((v) => (v === '' || v === null || v === undefined ? null : Number(v)), z.number().int().nullable()),
@@ -102,7 +102,7 @@ export const salesQuotationTableLookupsSchema = z.object({
 
 export const salesQuotationTableParamsSchema = dataTableParamsSchema.extend({ lookups: salesQuotationTableLookupsSchema })
 
-export const customerPickerParamsSchema = dataTableParamsSchema
+export const quotationBpPickerParamsSchema = dataTableParamsSchema
 export const itemPickerParamsSchema = dataTableParamsSchema
 
 export type QuotationLineRow = z.infer<typeof quotationLineRowSchema>

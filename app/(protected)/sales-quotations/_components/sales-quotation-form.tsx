@@ -1,13 +1,13 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useParams, useRouter } from 'next/navigation'
+import { useParams, useRouter, useSearchParams } from 'next/navigation'
 import { toast } from 'sonner'
 import { useAction } from 'next-safe-action/hooks'
 import { FormProvider, useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 
-import { CustomerDefaults, QuotationOwner, getCustomerDefaultsClient, upsertSalesQuotation } from '@/actions/sales-quotation'
+import { BpDefaults, QuotationOwner, getBpDefaultsClient, upsertSalesQuotation } from '@/actions/sales-quotation'
 import { PageMetadata } from '@/types/common'
 import { SapDocType, SapQuotation } from '@/types/sap'
 import { type SalesQuotationForm as SalesQuotationFormValues, salesQuotationFormSchema } from '@/schema/sales-quotation'
@@ -21,6 +21,7 @@ import {
   toQuotationStatus
 } from '@/constants/sales-quotation'
 import { useSalesQuotationLookups } from '@/hooks/safe-actions/sales-quotation'
+import { useSubmitGuard } from '@/hooks/use-submit-guard'
 import { useSubmitIntent } from '@/hooks/use-submit-intent'
 import { useConfirmAction } from '@/hooks/use-confirm-action'
 import { withCurrentOption } from '@/lib/form'
@@ -52,7 +53,7 @@ import CanView from '@/components/rbac/can-view'
 import { PERMISSIONS_ALLOWED_ACTIONS, PERMISSIONS_CODES } from '@/constants/permission'
 import { EmployeeRow } from '@/actions/user-employee-profile'
 import EmployeePickerModal from '@/app/(protected)/users/_components/employee-picker-modal'
-import { CustomerPickerModal } from './picker-modals'
+import { QuotationBpPickerModal } from './picker-modals'
 import QuotationLinesTable from './quotation-lines-table'
 import QuotationTotals from './quotation-totals'
 import QuotationStatusBadge from './quotation-status-badge'
@@ -78,6 +79,8 @@ export default function SalesQuotationForm({
 
   const { code } = useParams() as { code: string }
 
+  const searchParams = useSearchParams()
+
   const isCreate = code === 'add' || !salesQuotation
 
   const defaultValues = useMemo(() => getDefaultSalesQuotationValues(owner), [owner.EmployeeID, owner.name])
@@ -94,26 +97,33 @@ export default function SalesQuotationForm({
     resolver: zodResolver(salesQuotationFormSchema)
   })
 
-  const upsertSalesQuotationAction = useAction(upsertSalesQuotation)
-  const customerDefaultsAction = useAction(getCustomerDefaultsClient)
-
-  const { intent, setIntent, consumeIntent } = useSubmitIntent()
-
-  const lookups = useSalesQuotationLookups()
-
-  const [customer, setCustomer] = useState<CustomerDefaults | null>(null)
-  const [isCustomerPickerOpen, setIsCustomerPickerOpen] = useState(false)
-  const [isOwnerPickerOpen, setIsOwnerPickerOpen] = useState(false)
-
-  //* editing waits for the customer, its contacts and bill-to addresses fill the pickers
-  const isCustomerLoading = customerDefaultsAction.isExecuting || (!!salesQuotation && !customer)
-
-  const typeConfirm = useConfirmAction<SapDocType>()
-
   const [cardCode, docType, docCurrency, rows, ownerName] = useWatch({
     control: form.control,
     name: ['CardCode', 'DocType', 'DocCurrency', 'rows', 'OwnerName']
   })
+
+  const currencyType = useWatch({ control: form.control, name: 'CurrencyType' })
+
+  const upsertSalesQuotationAction = useAction(upsertSalesQuotation)
+  const bpDefaultsAction = useAction(getBpDefaultsClient)
+
+  const { intent, setIntent, consumeIntent } = useSubmitIntent()
+
+  const guardSubmit = useSubmitGuard()
+
+  const lookups = useSalesQuotationLookups()
+
+  const [bp, setBp] = useState<BpDefaults | null>(null)
+  const [isBpPickerOpen, setIsBpPickerOpen] = useState(false)
+  const [isOwnerPickerOpen, setIsOwnerPickerOpen] = useState(false)
+
+  const typeConfirm = useConfirmAction<SapDocType>()
+
+  const isCurrencyTypeResolved = useRef(false)
+  const isPrefillApplied = useRef(false)
+
+  //* editing waits for the bp, its contacts and bill-to addresses fill the pickers
+  const isBpLoading = bpDefaultsAction.isExecuting || (!!salesQuotation && !bp)
 
   //* an admin picks any employee, everyone else is set from their employee profile
   const ownerDescription = isAdmin
@@ -124,113 +134,13 @@ export default function SalesQuotationForm({
         : 'No employee profile for this database'
       : 'Only an admin can change the owner'
 
-  const handleSelectOwner = (employee: EmployeeRow) => {
-    form.setValue('DocumentsOwner', employee.EmployeeID, { shouldDirty: true })
-    form.setValue('OwnerName', [employee.LastName, employee.FirstName].filter(Boolean).join(', '), { shouldDirty: true })
-    setIsOwnerPickerOpen(false)
-  }
-
-  const handleClearOwner = () => {
-    form.setValue('DocumentsOwner', null, { shouldDirty: true })
-    form.setValue('OwnerName', '', { shouldDirty: true })
-  }
-
-  const loadCustomer = async (nextCardCode: string) => {
-    try {
-      const response = await customerDefaultsAction.executeAsync({ cardCode: nextCardCode })
-      const defaults = response?.data ?? null
-
-      if (!defaults) toast.error('Could not load the customer from SAP.')
-
-      setCustomer(defaults)
-      return defaults
-    } catch (err: any) {
-      logger.error(err, '[SALES_QUOTATION_FORM_LOAD_CUSTOMER_ERROR]:')
-      toast.error('Could not load the customer from SAP.')
-      return null
-    }
-  }
-
-  //* editing loads the customer once for its contacts, addresses and price list
-  useEffect(() => {
-    if (salesQuotation?.CardCode) loadCustomer(salesQuotation.CardCode)
-  }, [salesQuotation?.CardCode])
-
-  //* picking a customer fills what sap fills from the bp
-  const handleSelectCustomer = async (row: { CardCode: string; CardName: string }) => {
-    setIsCustomerPickerOpen(false)
-
-    form.setValue('CardCode', row.CardCode, { shouldValidate: true, shouldDirty: true })
-    form.setValue('CardName', row.CardName, { shouldDirty: true })
-
-    const defaults = await loadCustomer(row.CardCode)
-    if (!defaults) return
-
-    const contact = defaults.contacts.find((c) => c.Name === defaults.ContactPerson)
-    const billTo = defaults.billTo.find((a) => a.AddressName === defaults.BilltoDefault) ?? defaults.billTo[0]
-
-    form.setValue('CardName', defaults.CardName, { shouldDirty: true })
-    //* a bp with its own foreign currency starts on bp currency, everyone else on local
-    const hasForeignCurrency = !!defaults.Currency && defaults.Currency !== ALL_CURRENCIES.Code && defaults.Currency !== localCurrency
-    form.setValue('CurrencyType', hasForeignCurrency ? 'bp' : 'local', { shouldDirty: true })
-    form.setValue('DocCurrency', hasForeignCurrency ? (defaults.Currency ?? '') : '', { shouldDirty: true })
-    form.setValue('SalesPersonCode', defaults.SalesPersonCode ?? NO_SALES_EMPLOYEE_CODE, { shouldDirty: true })
-    form.setValue('ContactPersonCode', contact?.InternalCode ?? null, { shouldDirty: true })
-    form.setValue('PayToCode', billTo?.AddressName ?? '', { shouldDirty: true })
-    form.setValue('Address', formatBillToAddress(billTo), { shouldDirty: true })
-  }
-
-  const handleBillToChange = (addressName?: string) => {
-    const address = customer?.billTo.find((a) => a.AddressName === addressName)
-    form.setValue('Address', formatBillToAddress(address), { shouldDirty: true })
-  }
-
-  //* switching type clears the lines, they have different fields
-  const handleTypeChange = (nextType: string) => {
-    if (nextType === docType) return
-
-    const hasContent = (rows ?? []).some((row) =>
-      row.kind === 'line' ? !!(row.ItemCode || row.ItemDescription || row.AccountCode) : !!row.LineText
-    )
-
-    if (hasContent) typeConfirm.open(nextType as SapDocType)
-    else applyTypeChange(nextType as SapDocType)
-  }
-
-  const applyTypeChange = (nextType: SapDocType) => {
-    form.setValue('DocType', nextType, { shouldDirty: true })
-    form.setValue('rows', [newLineRow()], { shouldDirty: true })
-    typeConfirm.close()
-  }
-
   const { localCurrency, systemCurrency } = lookups.data
   const displayCurrency = docCurrency || localCurrency
 
   //* a bp on all currencies, or with none set, picks the code by hand like the sap client
-  const isAnyBpCurrency = !customer?.Currency || customer.Currency === ALL_CURRENCIES.Code
+  const isAnyBpCurrency = !bp?.Currency || bp.Currency === ALL_CURRENCIES.Code
 
-  //* the code each choice saves, blank means local
-  const resolveCurrency = (type: CurrencyType, bpCurrency?: string | null) => {
-    if (type === 'system') return systemCurrency ?? ''
-    if (type === 'bp') return bpCurrency && bpCurrency !== ALL_CURRENCIES.Code ? bpCurrency : ''
-    return ''
-  }
-
-  const handleCurrencyTypeChange = (type?: string) => {
-    if (!type) return
-    form.setValue('DocCurrency', resolveCurrency(type as CurrencyType, customer?.Currency), { shouldDirty: true })
-  }
-
-  //* editing works out sap's choice from the saved code once the company currencies are known
-  const isCurrencyTypeResolved = useRef(false)
-  useEffect(() => {
-    if (!salesQuotation || !lookups.isLoaded || isCurrencyTypeResolved.current) return
-    isCurrencyTypeResolved.current = true
-
-    const type = toCurrencyType(salesQuotation.DocCurrency, { localCurrency, systemCurrency })
-    form.setValue('CurrencyType', type)
-    if (type === 'local') form.setValue('DocCurrency', '')
-  }, [salesQuotation, lookups.isLoaded])
+  const status = salesQuotation ? toQuotationStatus(salesQuotation) : 'Open'
 
   const currencyTypeOptions = useMemo(() => CURRENCY_TYPE_OPTIONS.map((option) => ({ ...option, code: option.value })), [])
 
@@ -242,8 +152,6 @@ export default function SalesQuotationForm({
         .map((c) => ({ value: c.Code, label: `${c.Code} - ${c.Name}`, code: c.Code })),
     [lookups.data.currencies, localCurrency]
   )
-
-  const currencyType = useWatch({ control: form.control, name: 'CurrencyType' })
 
   //* names the code the choice saves, the bp currency picker below says it when the code is picked by hand
   const currencyDescription = useMemo(() => {
@@ -274,20 +182,106 @@ export default function SalesQuotationForm({
 
   const contactOptions = useMemo(
     () =>
-      (customer?.contacts ?? [])
+      (bp?.contacts ?? [])
         .filter((c) => c.Active !== 'tNO' || c.InternalCode === salesQuotation?.ContactPersonCode)
         .map((c) => ({ value: String(c.InternalCode), label: c.Name, code: String(c.InternalCode) })),
-    [customer?.contacts, salesQuotation]
+    [bp?.contacts, salesQuotation]
   )
 
   const billToOptions = useMemo(
-    () => (customer?.billTo ?? []).map((a) => ({ value: a.AddressName, label: a.AddressName, code: a.AddressName })),
-    [customer?.billTo]
+    () => (bp?.billTo ?? []).map((a) => ({ value: a.AddressName, label: a.AddressName, code: a.AddressName })),
+    [bp?.billTo]
   )
 
   const docTypeOptions = useMemo(() => DOC_TYPE_OPTIONS.map((o) => ({ ...o })), [])
 
-  const handleSubmit = async (formValues: SalesQuotationFormValues) => {
+  const handleSelectOwner = (employee: EmployeeRow) => {
+    form.setValue('DocumentsOwner', employee.EmployeeID, { shouldDirty: true })
+    form.setValue('OwnerName', [employee.LastName, employee.FirstName].filter(Boolean).join(', '), { shouldDirty: true })
+    setIsOwnerPickerOpen(false)
+  }
+
+  const handleClearOwner = () => {
+    form.setValue('DocumentsOwner', null, { shouldDirty: true })
+    form.setValue('OwnerName', '', { shouldDirty: true })
+  }
+
+  const loadBp = async (nextCardCode: string) => {
+    try {
+      const response = await bpDefaultsAction.executeAsync({ cardCode: nextCardCode })
+      const defaults = response?.data ?? null
+
+      if (!defaults) toast.error('Could not load the business partner from SAP.')
+
+      setBp(defaults)
+      return defaults
+    } catch (err: any) {
+      logger.error(err, '[SALES_QUOTATION_FORM_LOAD_CUSTOMER_ERROR]:')
+      toast.error('Could not load the business partner from SAP.')
+      return null
+    }
+  }
+
+  //* picking a bp fills what sap fills from it
+  const handleSelectBp = async (row: { CardCode: string; CardName: string }) => {
+    setIsBpPickerOpen(false)
+
+    form.setValue('CardCode', row.CardCode, { shouldValidate: true, shouldDirty: true })
+    form.setValue('CardName', row.CardName, { shouldDirty: true })
+
+    const defaults = await loadBp(row.CardCode)
+    if (!defaults) return
+
+    const contact = defaults.contacts.find((c) => c.Name === defaults.ContactPerson)
+    const billTo = defaults.billTo.find((a) => a.AddressName === defaults.BilltoDefault) ?? defaults.billTo[0]
+
+    form.setValue('CardName', defaults.CardName, { shouldDirty: true })
+    //* a bp with its own foreign currency starts on bp currency, everyone else on local
+    const hasForeignCurrency = !!defaults.Currency && defaults.Currency !== ALL_CURRENCIES.Code && defaults.Currency !== localCurrency
+    form.setValue('CurrencyType', hasForeignCurrency ? 'bp' : 'local', { shouldDirty: true })
+    form.setValue('DocCurrency', hasForeignCurrency ? (defaults.Currency ?? '') : '', { shouldDirty: true })
+    form.setValue('SalesPersonCode', defaults.SalesPersonCode ?? NO_SALES_EMPLOYEE_CODE, { shouldDirty: true })
+    form.setValue('ContactPersonCode', contact?.InternalCode ?? null, { shouldDirty: true })
+    form.setValue('PayToCode', billTo?.AddressName ?? '', { shouldDirty: true })
+    form.setValue('Address', formatBillToAddress(billTo), { shouldDirty: true })
+  }
+
+  const handleBillToChange = (addressName?: string) => {
+    const address = bp?.billTo.find((a) => a.AddressName === addressName)
+    form.setValue('Address', formatBillToAddress(address), { shouldDirty: true })
+  }
+
+  //* switching type clears the lines, they have different fields
+  const handleTypeChange = (nextType: string) => {
+    if (nextType === docType) return
+
+    const hasContent = (rows ?? []).some((row) =>
+      row.kind === 'line' ? !!(row.ItemCode || row.ItemDescription || row.AccountCode) : !!row.LineText
+    )
+
+    if (hasContent) typeConfirm.open(nextType as SapDocType)
+    else applyTypeChange(nextType as SapDocType)
+  }
+
+  const applyTypeChange = (nextType: SapDocType) => {
+    form.setValue('DocType', nextType, { shouldDirty: true })
+    form.setValue('rows', [newLineRow()], { shouldDirty: true })
+    typeConfirm.close()
+  }
+
+  //* the code each choice saves, blank means local
+  const resolveCurrency = (type: CurrencyType, bpCurrency?: string | null) => {
+    if (type === 'system') return systemCurrency ?? ''
+    if (type === 'bp') return bpCurrency && bpCurrency !== ALL_CURRENCIES.Code ? bpCurrency : ''
+    return ''
+  }
+
+  const handleCurrencyTypeChange = (type?: string) => {
+    if (!type) return
+    form.setValue('DocCurrency', resolveCurrency(type as CurrencyType, bp?.Currency), { shouldDirty: true })
+  }
+
+  const handleSubmit = guardSubmit(async (formValues: SalesQuotationFormValues) => {
     const submitIntent = consumeIntent()
 
     try {
@@ -310,7 +304,7 @@ export default function SalesQuotationForm({
         if (submitIntent === 'save-new') {
           if (isCreate) {
             form.reset(getDefaultSalesQuotationValues(owner), { keepDirtyValues: false })
-            setCustomer(null)
+            setBp(null)
           } else router.push('/sales-quotations/add')
 
           return
@@ -325,9 +319,31 @@ export default function SalesQuotationForm({
       logger.error(err, '[SALES_QUOTATION_FORM_HANDLE_SUBMIT_ERROR]:')
       toast.error('Something went wrong! Please try again later.')
     }
-  }
+  })
 
-  const status = salesQuotation ? toQuotationStatus(salesQuotation) : 'Open'
+  //* editing loads the bp once for its contacts, addresses and price list
+  useEffect(() => {
+    if (salesQuotation?.CardCode) loadBp(salesQuotation.CardCode)
+  }, [salesQuotation?.CardCode])
+
+  //* editing works out sap's choice from the saved code once the company currencies are known
+  useEffect(() => {
+    if (!salesQuotation || !lookups.isLoaded || isCurrencyTypeResolved.current) return
+    isCurrencyTypeResolved.current = true
+
+    const type = toCurrencyType(salesQuotation.DocCurrency, { localCurrency, systemCurrency })
+    form.setValue('CurrencyType', type)
+    if (type === 'local') form.setValue('DocCurrency', '')
+  }, [salesQuotation, lookups.isLoaded])
+
+  //* a lead's "create quotation" link passes its sap code, picked once the company currencies are known
+  useEffect(() => {
+    const prefillCardCode = searchParams.get('cardCode')
+    if (!isCreate || !prefillCardCode || !lookups.isLoaded || isPrefillApplied.current) return
+    isPrefillApplied.current = true
+
+    handleSelectBp({ CardCode: prefillCardCode, CardName: searchParams.get('cardName') ?? '' })
+  }, [isCreate, lookups.isLoaded])
 
   return (
     <FormProvider {...form}>
@@ -404,7 +420,7 @@ export default function SalesQuotationForm({
               <Row gap={5}>
                 {/* //* general */}
                 <Column>
-                  <ReadOnlyFieldHeader title='General' description='Customer and reference details of the quotation' />
+                  <ReadOnlyFieldHeader title='General' description='Business partner and reference details of the quotation' />
                   <Separator className='mt-4' />
                 </Column>
 
@@ -412,16 +428,16 @@ export default function SalesQuotationForm({
                   <InputField
                     control={form.control}
                     name='CardCode'
-                    label='Customer'
-                    placeholder='Click to pick a customer'
+                    label='Business Partner'
+                    placeholder='Click to pick a business partner'
                     isRequired
-                    description={isCreate ? undefined : 'The customer cannot change once created'}
+                    description={isCreate ? undefined : 'The business partner cannot change once created'}
                     extendedProps={{
                       inputProps: {
                         readOnly: true,
                         disabled: !isCreate,
                         className: 'cursor-pointer',
-                        onClick: () => isCreate && setIsCustomerPickerOpen(true)
+                        onClick: () => isCreate && setIsBpPickerOpen(true)
                       }
                     }}
                   />
@@ -432,7 +448,7 @@ export default function SalesQuotationForm({
                     control={form.control}
                     name='CardName'
                     label='Name'
-                    description='Filled from the selected customer'
+                    description='Filled from the selected business partner'
                     extendedProps={{ inputProps: { readOnly: true, disabled: true } }}
                   />
                 </Column>
@@ -441,12 +457,12 @@ export default function SalesQuotationForm({
                   <ComboboxField
                     control={form.control}
                     type='Basic'
-                    key={`contact-${isCustomerLoading}`}
+                    key={`contact-${isBpLoading}`}
                     name='ContactPersonCode'
                     label='Contact Person'
                     data={contactOptions}
-                    isLoading={isCustomerLoading}
-                    description={cardCode ? undefined : 'Pick a customer first'}
+                    isLoading={isBpLoading}
+                    description={cardCode ? undefined : 'Pick a business partner first'}
                   />
                 </Column>
 
@@ -482,7 +498,7 @@ export default function SalesQuotationForm({
                       data={bpCurrencyOptions}
                       isLoading={!lookups.isLoaded}
                       isRequired
-                      description='The customer takes any currency'
+                      description='The business partner takes any currency'
                     />
                   </Column>
                 )}
@@ -585,19 +601,19 @@ export default function SalesQuotationForm({
                 {/* //* logistics */}
                 <Column>
                   <Separator className='mt-3 mb-4' />
-                  <ReadOnlyFieldHeader title='Logistics' description='Billing address of the customer' />
+                  <ReadOnlyFieldHeader title='Logistics' description='Billing address of the business partner' />
                 </Column>
 
                 <Column md={6} lg={3}>
                   <ComboboxField
                     control={form.control}
                     type='Basic'
-                    key={`bill-to-${isCustomerLoading}`}
+                    key={`bill-to-${isBpLoading}`}
                     name='PayToCode'
                     label='Bill To'
                     data={billToOptions}
-                    isLoading={isCustomerLoading}
-                    description={cardCode ? 'Bill-to addresses of the customer' : 'Pick a customer first'}
+                    isLoading={isBpLoading}
+                    description={cardCode ? 'Bill-to addresses of the business partner' : 'Pick a business partner first'}
                     callback={(args) => handleBillToChange(args?.item?.value)}
                   />
                 </Column>
@@ -632,7 +648,7 @@ export default function SalesQuotationForm({
                 <Column className='min-w-0'>
                   <QuotationLinesTable
                     docType={docType}
-                    priceList={customer?.PriceListNum ?? null}
+                    priceList={bp?.PriceListNum ?? null}
                     vatGroups={lookups.data.vatGroups}
                     isLookupsLoading={!lookups.isLoaded}
                   />
@@ -646,11 +662,11 @@ export default function SalesQuotationForm({
           </ScrollArea>
         </ContentWrapper>
 
-        <CustomerPickerModal
-          isOpen={isCustomerPickerOpen}
+        <QuotationBpPickerModal
+          isOpen={isBpPickerOpen}
           selectedCode={cardCode || null}
-          onSelect={handleSelectCustomer}
-          onClose={() => setIsCustomerPickerOpen(false)}
+          onSelect={handleSelectBp}
+          onClose={() => setIsBpPickerOpen(false)}
         />
 
         {isAdmin && (

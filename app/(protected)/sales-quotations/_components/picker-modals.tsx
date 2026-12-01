@@ -16,13 +16,15 @@ import DataTableColumnFilterWrapper from '@/components/data-table/data-table-col
 import DataTableRefreshButton from '@/components/data-table/data-table-refresh-button'
 import { Button } from '@/components/ui/button'
 import { useDataTableServer } from '@/hooks/use-data-table-server'
-import { useDataTableCustomersSvr, useDataTableGLAccountsSvr, useDataTableSalesItemsSvr } from '@/hooks/safe-actions/sales-quotation'
+import { useDataTableQuotationBpsSvr, useDataTableGLAccountsSvr, useDataTableSalesItemsSvr } from '@/hooks/safe-actions/sales-quotation'
 import { DEFAULT_TABLE_INITIAL_STATE } from '@/constants/data-table'
-import { CustomerPickerRow, ItemPickerRow } from '@/actions/sales-quotation'
+import { QuotationBpPickerRow, ItemPickerRow } from '@/actions/sales-quotation'
+import { BusinessPartnerPickerRow } from '@/actions/opportunity'
+import { useDataTableBusinessPartnerPickerSvr } from '@/hooks/safe-actions/opportunity'
 import { SapGLAccount } from '@/types/sap'
 import { SafeActionHook } from '@/types/safe-action'
 import { DataTableParams } from '@/schema/data-table'
-import { toCurrencyLabel } from '@/constants/business-partner'
+import { CARD_TYPE_OPTIONS, toCurrencyLabel, toOptionLabel } from '@/constants/business-partner'
 
 //* format turns a raw sap value into its label, e.g. '##' to All Currencies
 type PickerColumn<T> = { key: keyof T & string; title: string; format?: (value: any) => string | null }
@@ -98,31 +100,32 @@ function PickerTable<T>({ columns, rowId, selectedId, onSelect, useRows }: Picke
 
 type PickerModalProps<T> = { isOpen: boolean; selectedCode: string | null; onSelect: (row: T) => void; onClose: () => void }
 
-export function CustomerPickerModal({ isOpen, selectedCode, onSelect, onClose }: PickerModalProps<CustomerPickerRow>) {
+export function QuotationBpPickerModal({ isOpen, selectedCode, onSelect, onClose }: PickerModalProps<QuotationBpPickerRow>) {
   return (
     <Modal
       isOpen={isOpen}
       title={
         <>
-          Select Customer <SapLiveBadge />
+          Select Business Partner <SapLiveBadge />
         </>
       }
-      description='Active customers in SAP. Inactive and frozen customers are not listed.'
+      description='Active customers and leads in SAP. Inactive and frozen ones are not listed.'
       size='full'
       onClose={onClose}
       extendedProps={{ dialogTitleProps: { className: 'flex items-center gap-2' } }}
     >
       {isOpen && (
-        <PickerTable<CustomerPickerRow>
+        <PickerTable<QuotationBpPickerRow>
           columns={[
             { key: 'CardCode', title: 'Code' },
             { key: 'CardName', title: 'Name' },
+            { key: 'CardType', title: 'BP Type', format: (value) => toOptionLabel(CARD_TYPE_OPTIONS, value) },
             { key: 'Currency', title: 'Currency', format: toCurrencyLabel }
           ]}
           rowId={(row) => row.CardCode}
           selectedId={selectedCode}
           onSelect={onSelect}
-          useRows={useDataTableCustomersSvr}
+          useRows={useDataTableQuotationBpsSvr}
         />
       )}
     </Modal>
@@ -183,6 +186,38 @@ export function GLAccountPickerModal({ isOpen, selectedCode, onSelect, onClose }
           selectedId={selectedCode}
           onSelect={onSelect}
           useRows={useDataTableGLAccountsSvr}
+        />
+      )}
+    </Modal>
+  )
+}
+
+export function BusinessPartnerPickerModal({ isOpen, selectedCode, onSelect, onClose }: PickerModalProps<BusinessPartnerPickerRow>) {
+  return (
+    <Modal
+      isOpen={isOpen}
+      title={
+        <>
+          Select Business Partner <SapLiveBadge />
+        </>
+      }
+      description='Active customers and suppliers in SAP. Leads come from the portal.'
+      size='full'
+      onClose={onClose}
+      extendedProps={{ dialogTitleProps: { className: 'flex items-center gap-2' } }}
+    >
+      {isOpen && (
+        <PickerTable<BusinessPartnerPickerRow>
+          columns={[
+            { key: 'CardCode', title: 'Code' },
+            { key: 'CardName', title: 'Name' },
+            { key: 'CardType', title: 'BP Type', format: (value) => toOptionLabel(CARD_TYPE_OPTIONS, value) },
+            { key: 'Currency', title: 'Currency', format: toCurrencyLabel }
+          ]}
+          rowId={(row) => row.CardCode}
+          selectedId={selectedCode}
+          onSelect={onSelect}
+          useRows={useDataTableBusinessPartnerPickerSvr}
         />
       )}
     </Modal>
