@@ -5,13 +5,20 @@ import ContentContainer from '../../_components/content-container'
 import UserForm from '../_components/user-form'
 import { PERMISSIONS_ALLOWED_ACTIONS, PERMISSIONS_CODES } from '@/constants/permission'
 import { authorizePage } from '@/lib/authorization'
+import { getSetting } from '@/lib/setting'
+import { SETTING_KEYS } from '@/constants/setting'
 
 export default async function UserPage({ params }: { params: Promise<{ code: string }> }) {
   const { code } = await params
 
   const isAdd = code === 'add'
 
-  const [user, currentUserWithAbility] = await Promise.all([isAdd ? null : getUserByCode(parseInt(code)), getCurrentUserWithAbility()])
+  //* the default password only matters on add
+  const [user, currentUserWithAbility, securitySettings] = await Promise.all([
+    isAdd ? null : getUserByCode(parseInt(code)),
+    getCurrentUserWithAbility(),
+    isAdd ? getSetting(SETTING_KEYS.SECURITY) : null
+  ])
 
   if (!isAdd && !user) notFound()
 
@@ -25,7 +32,12 @@ export default async function UserPage({ params }: { params: Promise<{ code: str
 
   return (
     <ContentContainer>
-      <UserForm pageMetaData={pageMetaData} user={user} currentDbCode={currentUserWithAbility?.dbCode ?? null} />
+      <UserForm
+        pageMetaData={pageMetaData}
+        user={user}
+        currentDbCode={currentUserWithAbility?.dbCode ?? null}
+        defaultPassword={securitySettings?.defaultUserPassword}
+      />
     </ContentContainer>
   )
 }

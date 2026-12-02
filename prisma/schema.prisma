@@ -45,6 +45,7 @@ model User {
     updatedLeadStageUpdates        LeadStageUpdate[]        @relation(name: "UpdatedLeadStageUpdates")
     createdOpportunityStageUpdates OpportunityStageUpdate[] @relation(name: "CreatedOpportunityStageUpdates")
     updatedOpportunityStageUpdates OpportunityStageUpdate[] @relation(name: "UpdatedOpportunityStageUpdates")
+    settings                       Setting[]
 
     @@index([roleCode])
     @@index([deletedAt])
@@ -207,6 +208,21 @@ model RoleSapDatabase {
 
     @@id([roleCode, sapDatabaseCode])
     @@index([sapDatabaseCode])
+}
+
+model Setting {
+    id       String @id @default(cuid())
+    userCode Int? //* null for global, set for a user's own settings
+    key      String //* section key, e.g. 'app', 'theme'
+    value    Json
+
+    updatedAt DateTime @default(now()) @updatedAt
+    updatedBy Int?
+
+    user User? @relation(fields: [userCode], references: [code], onUpdate: Cascade, onDelete: Cascade)
+
+    //! nulls are distinct, so global rows are kept unique by saveSetting, not this index
+    @@unique([userCode, key])
 }
 
 model FileAttachment {

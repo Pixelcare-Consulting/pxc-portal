@@ -63,14 +63,17 @@ export default function OpportunityForm({ pageMetaData, opportunity, currentUser
 
   const isCreate = code === 'add' || !opportunity
 
-  //* the defaults read these two, so they load before the values memo
+  //* the defaults read these, so they load before the values memo
   const stages = useRefOpportunityStages()
   const priorities = useRefCommons('RefPriority')
+  const sources = useRefCommons('RefSource')
+  const products = useRefCommons('RefProductService')
 
   const defaultValues = useMemo<OpportunityForm>(() => {
     //* a lead's menu links here with the lead or its customer
     const prefillCardCode = searchParams.get('cardCode')
     const prefillLeadCode = Number(searchParams.get('leadCode')) || null
+    const defaultProductCode = getRefDefaultValue(products.data, 'code')
 
     return {
       code: -1,
@@ -87,11 +90,11 @@ export default function OpportunityForm({ pageMetaData, opportunity, currentUser
       expectedCloseDate: null,
       actualCloseDate: null,
       priorityCode: getRefDefaultValue(priorities.data, 'code') ?? '',
-      sourceCode: '',
+      sourceCode: getRefDefaultValue(sources.data, 'code') ?? '',
       ownerCode: currentUserCode ?? 0,
-      productCodes: []
+      productCodes: defaultProductCode ? [defaultProductCode] : []
     }
-  }, [stages.data, priorities.data, currentUserCode, searchParams])
+  }, [stages.data, priorities.data, sources.data, products.data, currentUserCode, searchParams])
 
   const values = useMemo<OpportunityForm | undefined>(() => {
     if (opportunity) {
@@ -131,8 +134,6 @@ export default function OpportunityForm({ pageMetaData, opportunity, currentUser
     name: ['linkType', 'cardCode', 'stageCode', 'currency']
   })
 
-  const sources = useRefCommons('RefSource')
-  const products = useRefCommons('RefProductService')
   const users = useUsers()
   const leads = useLeadOptions()
   const lookups = useBusinessPartnerLookups()

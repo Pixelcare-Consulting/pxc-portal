@@ -65,8 +65,6 @@ NEXT_PUBLIC_BASE_URL="http://localhost:3000"
 NEXT_PUBLIC_NODE_ENV="development"
 NEXT_PUBLIC_DISABLE_REPORTING="false"
 
-SIGNIN_MAXIMUM_ATTEMPTS=5
-
 SAP_BASE_URL="https://<sap-host>:50000"
 SAP_USERNAME="<service-account>"
 SAP_PASSWORD="<service-account-password>"
@@ -81,7 +79,6 @@ SAP_TLS_REJECT_UNAUTHORIZED="false"
 | `NEXT_PUBLIC_BASE_URL`          | no       | Base URL exposed to the client (`BASE_URL` in `constants/common.ts`), defaults to `http://localhost:3000` |
 | `NEXT_PUBLIC_NODE_ENV`          | no       | Set to `production` to hide the tailwind breakpoint indicator                                             |
 | `NEXT_PUBLIC_DISABLE_REPORTING` | no       | Set to `true` to hide the role report actions                                                             |
-| `SIGNIN_MAXIMUM_ATTEMPTS`       | no       | Failed sign in attempts before the account locks, defaults to `5`                                         |
 | `STORAGE_PATH`                  | no       | Where file attachments are stored, absolute or project-relative, defaults to `../pxc-portal-storage`      |
 | `FILE_STORAGE_DISK`             | no       | Which flydrive disk is active, defaults to `fs`                                                           |
 | `SAP_BASE_URL`                  | yes      | SAP Service Layer host, without `/b1s/v1`                                                                 |

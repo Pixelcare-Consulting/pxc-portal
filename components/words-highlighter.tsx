@@ -22,7 +22,8 @@ export function WordsHighlighter({ value, highlight }: WordsHighlighterProps) {
       searchWords={searchWords}
       autoEscape
       textToHighlight={value ?? ''}
-      highlightClassName='bg-primary/15 text-primary dark:bg-primary/40 dark:text-foreground rounded-sm px-0.5'
+      //* text keeps the foreground color, so a light highlight never washes the word out
+      highlightClassName='bg-highlight/25 text-foreground font-medium dark:bg-highlight/40 rounded-sm px-0.5'
     />
   )
 }

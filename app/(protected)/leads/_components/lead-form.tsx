@@ -47,6 +47,7 @@ function toRefOptions(rows: RefRecord[], current?: RefRecord | null) {
   return withCurrentOption(toFormOptions(rows), current ? toFormOption(current) : null)
 }
 
+//* reference codes are left blank here, the form fills them from each reference's default
 const EMPTY_LEAD: Omit<LeadForm, 'stageCode' | 'priorityCode' | 'handledByCode'> = {
   code: -1,
   name: '',
@@ -81,18 +82,24 @@ export default function LeadForm({ pageMetaData, lead, currentUserCode }: LeadFo
 
   const isCreate = code === 'add' || !lead
 
-  //* the defaults read these two, so they load before the values memo
+  //* the defaults read these, so they load before the values memo
   const stages = useRefCommons('RefLeadStage')
   const priorities = useRefCommons('RefPriority')
+  const industries = useRefCommons('RefIndustry')
+  const sources = useRefCommons('RefSource')
+  const contactMethods = useRefCommons('RefContactMethod')
 
   const defaultValues = useMemo<LeadForm>(
     () => ({
       ...EMPTY_LEAD,
       stageCode: getRefDefaultValue(stages.data, 'code') ?? '',
       priorityCode: getRefDefaultValue(priorities.data, 'code') ?? '',
+      industryCode: getRefDefaultValue(industries.data, 'code') ?? '',
+      sourceCode: getRefDefaultValue(sources.data, 'code') ?? '',
+      preferredContactMethodCode: getRefDefaultValue(contactMethods.data, 'code') ?? '',
       handledByCode: currentUserCode
     }),
-    [stages.data, priorities.data, currentUserCode]
+    [stages.data, priorities.data, industries.data, sources.data, contactMethods.data, currentUserCode]
   )
 
   const values = useMemo(() => {
@@ -116,9 +123,6 @@ export default function LeadForm({ pageMetaData, lead, currentUserCode }: LeadFo
   const country = useWatch({ control: form.control, name: 'country' })
   const states = useStatesByCountry(country)
 
-  const industries = useRefCommons('RefIndustry')
-  const sources = useRefCommons('RefSource')
-  const contactMethods = useRefCommons('RefContactMethod')
   const users = useUsers()
   const lookups = useBusinessPartnerLookups()
 

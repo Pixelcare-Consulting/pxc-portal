@@ -25,7 +25,7 @@ pnpm db:studio      # prisma studio --browser none
 
 There is no test setup in this repo. Verification is `pnpm lint` and `pnpm build`.
 
-Environment variables are documented in [README.md](README.md); `NEXT_PUBLIC_DISABLE_REPORTING` hides the role-report actions and `SIGNIN_MAXIMUM_ATTEMPTS` (default 5) drives account lockout in [actions/auth.ts](actions/auth.ts).
+Environment variables are documented in [README.md](README.md); `NEXT_PUBLIC_DISABLE_REPORTING` hides the role-report actions. Account lockout reads its attempt count from Settings → Security (default 5) in [actions/auth.ts](actions/auth.ts).
 
 After any edit to [prisma/schema.prisma](prisma/schema.prisma), run `pnpm db:push`. The generated client lives in `prisma/generated/` (gitignored, imported as `@/prisma/generated/client`), not `node_modules`, so a fresh clone must run `pnpm db:generate` before anything typechecks.
 
@@ -102,6 +102,8 @@ Permission codes and allowed actions are declared in [constants/permission.ts](c
 
 - Server side: `ctx.ability` from the middleware, or `getCurrentUserWithAbility()` in [actions/user.ts](actions/user.ts).
 - Client side: `AbilityContext` ([contexts/ability.ts](contexts/ability.ts)) provided by `components/providers/rbac-guard-provider.tsx`; gate UI with `<Can I='edit' a='p-users'>` ([components/rbac/can.tsx](components/rbac/can.tsx)) or `CanView`.
+
+A permission that only makes sense inside another module sits under it. Set `parentCode` to the module's code, set `isParent: true` on the module, and drop the repeated prefix from the child's name. Lead and opportunity Stage Updates sit under Leads and Opportunities, and References sits under Settings. The nesting only draws the role form's tree (`buildPermissionTree`). CASL still checks each code on its own, so granting a parent never grants its children.
 
 Adding a module means: add a `PERMISSIONS_CODES` entry + `DEFAULT_PERMISSIONS` record, reseed, then guard the UI and the page. **Reseeding wipes the database, so it is a development-only step.** In production insert the `Permission` and `RolePermission` rows by hand.
 
@@ -207,6 +209,19 @@ Both live in Postgres, scoped per company by `dbCode`. A lead also has a name-on
 - **Everything else.** Reads, deletes and links use the normal safe-action pattern.
 - **Deletes are permanent** for both attachments and links, so neither model has `deletedAt`. `deleteItem` only soft deletes, so an item's attachments survive for restore.
 - **Changing storage.** `pnpm files:migrate --from=<disk> --to=<disk>`, any two disks, either direction. See [docs/file-attachment-migration.md](docs/file-attachment-migration.md).
+
+## Settings
+
+`/settings` holds the app's branding, sign-in page text, theme, references, and security defaults. Each tab except References is one `Setting` row with a JSON `value`, keyed by a `SETTING_KEYS` entry in [constants/setting.ts](constants/setting.ts).
+
+- **Reading.** Server code calls `getSetting(key)` from [lib/setting.ts](lib/setting.ts). It merges the stored row over `SETTING_DEFAULTS`, so a missing row or field still reads. Client components under the protected layout read the General tab through `useAppSettings()`.
+- **Saving.** Every tab posts to `upsertSetting` through `useSettingForm`, which uploads staged images first. Only `p-settings` edit can save. A viewer gets the default password blanked by `redactSettings`.
+- **Adding a tab.** Add a `SETTING_KEYS` entry, its schema to `SETTING_SCHEMAS` and `upsertSettingFormSchema`, a default, a `SETTING_TABS` entry, and its case in `settings-content.tsx`.
+- **Logo and mark.** `/api/settings/app-logo` and `/api/settings/app-mark` are public because the sign-in page needs them. No image means the app shows the name as text.
+- **Theme.** The setting stores one preset key from [constants/theme-presets.ts](constants/theme-presets.ts). The root layout turns it into a `<style>` of CSS variable overrides, and `globals.css` works out the lighter and darker shades with `color-mix()`. Use `bg-sidebar`, `text-primary`, `--loading-bar`, `--highlight`, and `--signin-*`, never a fixed color, or that spot stops following the theme. [constants/theme-palette.ts](constants/theme-palette.ts) is generated from Tailwind's palette, so regenerate it rather than edit it.
+- **Per request.** The root layout and sign-in page call `await connection()`. Without it the build bakes the settings in and a save never shows.
+- **System references.** Seeded rows with `isSystem: true` are the ones the code depends on, so they can't be deleted. Their code is fixed, and the upsert actions reject a change. The lead stage `CONVERTED` is read by code through `LEAD_STAGE_CODES`. Closed won and Closed lost also lock status and probability, because closing logic reads the stage's `status` (`WON`/`LOST`), never its code. Any other stage with status Won or Lost closes an opportunity the same way.
+- **References.** They live under `/settings/references`, and `/settings/references` itself redirects to the References tab. A save that keeps the code only refreshes. A new or renamed code only replaces the URL, because a refresh right after it cancels the navigation.
 
 ## Superpowers plugin in this repo
 

@@ -8,7 +8,8 @@ import { logger } from '@/lib/logger'
 import { action } from '@/lib/safe-action'
 import { signinFormSchema } from '@/schema/auth'
 import { getUserByEmail } from './user'
-import { safeParseInt } from '@/lib/utils'
+import { getSetting } from '@/lib/setting'
+import { SETTING_KEYS } from '@/constants/setting'
 
 export const signinUser = action.inputSchema(signinFormSchema).action(async ({ parsedInput: data }) => {
   const { email, password, callbackUrl } = data
@@ -41,7 +42,7 @@ export const signinUser = action.inputSchema(signinFormSchema).action(async ({ p
   } catch (err: any) {
     logger.error(err, '[SIGNIN_USER_ERROR]:')
 
-    const maxSigninAttempts = safeParseInt(process.env.SIGNIN_MAXIMUM_ATTEMPTS) || 5
+    const { signinMaxAttempts: maxSigninAttempts } = await getSetting(SETTING_KEYS.SECURITY)
 
     switch (err.statusCode) {
       case 401: {

@@ -1,4 +1,4 @@
-import { PERMISSIONS_CODES } from '@/constants/permission'
+import { PERMISSIONS_ALLOWED_ACTIONS, PERMISSIONS_CODES } from '@/constants/permission'
 
 //* module names namespace stored objects and scope every query
 export const FILE_ATTACHMENT_MODULES = { SETTINGS: 'settings' } as const
@@ -7,6 +7,12 @@ export const FILE_ATTACHMENT_MODULES = { SETTINGS: 'settings' } as const
 export const FILE_ATTACHMENT_MODULE_PERMISSIONS = {
   [FILE_ATTACHMENT_MODULES.SETTINGS]: PERMISSIONS_CODES.SETTINGS
 } as const
+
+//* which action an upload needs, modules not listed need create
+//* settings has no create, an image upload is part of editing it
+export const FILE_ATTACHMENT_MODULE_UPLOAD_ACTIONS: Partial<Record<string, string>> = {
+  [FILE_ATTACHMENT_MODULES.SETTINGS]: PERMISSIONS_ALLOWED_ACTIONS.EDIT
+}
 
 export const FILE_ATTACHMENT_DISKS = { FS: 'fs' } as const
 

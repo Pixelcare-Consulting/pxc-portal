@@ -40,7 +40,7 @@ export default function Header({
 
       {isLoading && (
         <div className='flex h-5 items-center'>
-          <BarLoader className='mt-1' color='#ed1c24' width='100%' />
+          <BarLoader className='mt-1' color='rgb(from var(--loading-bar) r g b)' width='100%' />
         </div>
       )}
     </header>

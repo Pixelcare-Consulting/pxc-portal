@@ -127,7 +127,7 @@ function SidebarProvider({
             ...style
           } as React.CSSProperties
         }
-        className={cn('group/sidebar-wrapper flex min-h-svh w-full has-data-[variant=inset]:bg-blue-950', className)}
+        className={cn('group/sidebar-wrapper has-data-[variant=inset]:bg-sidebar flex min-h-svh w-full', className)}
         {...props}
       >
         {children}
@@ -152,18 +152,22 @@ function Sidebar({
   const { isMobile, state, openMobile, setOpenMobile } = useSidebar()
 
   if (collapsible === 'none') {
-    //* removed bg-sidebar -> added bg-blue-950
-    //* removed text-sidebar-foreground -> added text-white
+    //* bg from the --sidebar theme var
+    //* text from the --sidebar-foreground theme var
     return (
-      <div data-slot='sidebar' className={cn('flex h-full w-(--sidebar-width) flex-col bg-blue-950 text-white', className)} {...props}>
+      <div
+        data-slot='sidebar'
+        className={cn('bg-sidebar text-sidebar-foreground flex h-full w-(--sidebar-width) flex-col', className)}
+        {...props}
+      >
         {children}
       </div>
     )
   }
 
   if (isMobile) {
-    //* removed bg-sidebar -> added bg-blue-950
-    //* removed text-sidebar-foreground -> added text-white
+    //* bg from the --sidebar theme var
+    //* text from the --sidebar-foreground theme var
     return (
       <Sheet open={openMobile} onOpenChange={setOpenMobile} {...props}>
         <SheetContent
@@ -171,7 +175,7 @@ function Sidebar({
           data-sidebar='sidebar'
           data-slot='sidebar'
           data-mobile='true'
-          className='w-(--sidebar-width) bg-blue-950 p-0 text-white [&>button]:hidden'
+          className='bg-sidebar text-sidebar-foreground w-(--sidebar-width) p-0 [&>button]:hidden'
           style={
             {
               '--sidebar-width': SIDEBAR_WIDTH_MOBILE
@@ -190,9 +194,9 @@ function Sidebar({
   }
 
   return (
-    //* removed text-sidebar-foreground -> added text-white
+    //* text from the --sidebar-foreground theme var
     <div
-      className='group peer hidden text-white md:block'
+      className='group peer text-sidebar-foreground hidden md:block'
       data-state={state}
       data-collapsible={state === 'collapsed' ? collapsible : ''}
       data-variant={variant}
@@ -227,9 +231,9 @@ function Sidebar({
         <div
           data-sidebar='sidebar'
           data-slot='sidebar-inner'
-          //* removed bg-sidebar -> added bg-blue-950
-          //* removed text-sidebar-foreground -> added text-white
-          className='group-data-[variant=floating]:ring-sidebar-border flex size-full flex-col bg-blue-950 text-white group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:shadow-sm group-data-[variant=floating]:ring-1'
+          //* bg from the --sidebar theme var
+          //* text from the --sidebar-foreground theme var
+          className='group-data-[variant=floating]:ring-sidebar-border bg-sidebar text-sidebar-foreground flex size-full flex-col group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:shadow-sm group-data-[variant=floating]:ring-1'
         >
           {children}
         </div>
@@ -264,7 +268,7 @@ function SidebarRail({ className, ...props }: React.ComponentProps<'button'>) {
   const { toggleSidebar } = useSidebar()
 
   return (
-    //* removed bg-sidebar -> added bg-blue-950
+    //* bg from the --sidebar theme var
     <button
       data-sidebar='rail'
       data-slot='sidebar-rail'
@@ -276,7 +280,7 @@ function SidebarRail({ className, ...props }: React.ComponentProps<'button'>) {
         'hover:after:bg-sidebar-border absolute inset-y-0 z-20 hidden w-4 transition-all ease-linear group-data-[side=left]:-right-4 group-data-[side=right]:left-0 after:absolute after:inset-y-0 after:start-1/2 after:w-[2px] sm:flex ltr:-translate-x-1/2 rtl:-translate-x-1/2',
         'in-data-[side=left]:cursor-w-resize in-data-[side=right]:cursor-e-resize',
         '[[data-side=left][data-state=collapsed]_&]:cursor-e-resize [[data-side=right][data-state=collapsed]_&]:cursor-w-resize',
-        'group-data-[collapsible=offcanvas]:translate-x-0 group-data-[collapsible=offcanvas]:after:left-full hover:group-data-[collapsible=offcanvas]:bg-blue-950',
+        'hover:group-data-[collapsible=offcanvas]:bg-sidebar group-data-[collapsible=offcanvas]:translate-x-0 group-data-[collapsible=offcanvas]:after:left-full',
         '[[data-side=left][data-collapsible=offcanvas]_&]:-right-2',
         '[[data-side=right][data-collapsible=offcanvas]_&]:-left-2',
         className
@@ -349,13 +353,13 @@ function SidebarGroupLabel({ className, asChild = false, ...props }: React.Compo
   const Comp = asChild ? Slot.Root : 'div'
 
   return (
-    //* removed text-sidebar-foreground -> added text-white
+    //* text from the --sidebar-foreground theme var
     //* changed size-4 to size-5
     <Comp
       data-slot='sidebar-group-label'
       data-sidebar='group-label'
       className={cn(
-        'ring-sidebar-ring flex h-8 shrink-0 items-center rounded-md px-2 text-xs font-medium text-white/70 outline-hidden transition-[margin,opacity] duration-200 ease-linear group-data-[collapsible=icon]:-mt-8 group-data-[collapsible=icon]:opacity-0 focus-visible:ring-2 [&>svg]:size-5 [&>svg]:shrink-0',
+        'ring-sidebar-ring text-sidebar-foreground/70 flex h-8 shrink-0 items-center rounded-md px-2 text-xs font-medium outline-hidden transition-[margin,opacity] duration-200 ease-linear group-data-[collapsible=icon]:-mt-8 group-data-[collapsible=icon]:opacity-0 focus-visible:ring-2 [&>svg]:size-5 [&>svg]:shrink-0',
         className
       )}
       {...props}
@@ -367,13 +371,13 @@ function SidebarGroupAction({ className, asChild = false, ...props }: React.Comp
   const Comp = asChild ? Slot.Root : 'button'
 
   return (
-    //* removed text-sidebar-foreground -> added text-white
+    //* text from the --sidebar-foreground theme var
     //* changed size-4 to size-5
     <Comp
       data-slot='sidebar-group-action'
       data-sidebar='group-action'
       className={cn(
-        'ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground absolute top-3.5 right-3 flex aspect-square w-5 items-center justify-center rounded-md p-0 text-white outline-hidden transition-transform group-data-[collapsible=icon]:hidden after:absolute after:-inset-2 focus-visible:ring-2 md:after:hidden [&>svg]:size-5 [&>svg]:shrink-0',
+        'ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground text-sidebar-foreground absolute top-3.5 right-3 flex aspect-square w-5 items-center justify-center rounded-md p-0 outline-hidden transition-transform group-data-[collapsible=icon]:hidden after:absolute after:-inset-2 focus-visible:ring-2 md:after:hidden [&>svg]:size-5 [&>svg]:shrink-0',
         className
       )}
       {...props}
@@ -476,14 +480,14 @@ function SidebarMenuAction({
   const Comp = asChild ? Slot.Root : 'button'
 
   return (
-    //* removed bg-sidebar -> added bg-blue-950
-    //* removed text-sidebar-foreground -> added text-white
+    //* bg from the --sidebar theme var
+    //* text from the --sidebar-foreground theme var
     //* changed size-4 to size-5
     <Comp
       data-slot='sidebar-menu-action'
       data-sidebar='menu-action'
       className={cn(
-        'ring-sidebar-ring peer-hover/menu-button:text-sidebar-accent-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground absolute top-1.5 right-1 flex aspect-square w-5 items-center justify-center rounded-md p-0 text-white outline-hidden transition-transform group-data-[collapsible=icon]:hidden peer-data-[size=default]/menu-button:top-1.5 peer-data-[size=lg]/menu-button:top-2.5 peer-data-[size=sm]/menu-button:top-1 after:absolute after:-inset-2 focus-visible:ring-2 md:after:hidden [&>svg]:size-5.5 [&>svg]:shrink-0',
+        'ring-sidebar-ring peer-hover/menu-button:text-sidebar-accent-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground text-sidebar-foreground absolute top-1.5 right-1 flex aspect-square w-5 items-center justify-center rounded-md p-0 outline-hidden transition-transform group-data-[collapsible=icon]:hidden peer-data-[size=default]/menu-button:top-1.5 peer-data-[size=lg]/menu-button:top-2.5 peer-data-[size=sm]/menu-button:top-1 after:absolute after:-inset-2 focus-visible:ring-2 md:after:hidden [&>svg]:size-5.5 [&>svg]:shrink-0',
         showOnHover &&
           'peer-data-active/menu-button:text-sidebar-accent-foreground group-focus-within/menu-item:opacity-100 group-hover/menu-item:opacity-100 aria-expanded:opacity-100 md:opacity-0',
         className
@@ -495,12 +499,12 @@ function SidebarMenuAction({
 
 function SidebarMenuBadge({ className, ...props }: React.ComponentProps<'div'>) {
   return (
-    //* removed text-sidebar-foreground -> added text-white
+    //* text from the --sidebar-foreground theme var
     <div
       data-slot='sidebar-menu-badge'
       data-sidebar='menu-badge'
       className={cn(
-        'peer-hover/menu-button:text-sidebar-accent-foreground peer-data-active/menu-button:text-sidebar-accent-foreground pointer-events-none absolute right-1 flex h-5 min-w-5 items-center justify-center rounded-md px-1 text-xs font-medium text-white tabular-nums select-none group-data-[collapsible=icon]:hidden peer-data-[size=default]/menu-button:top-1.5 peer-data-[size=lg]/menu-button:top-2.5 peer-data-[size=sm]/menu-button:top-1',
+        'peer-hover/menu-button:text-sidebar-accent-foreground peer-data-active/menu-button:text-sidebar-accent-foreground text-sidebar-foreground pointer-events-none absolute right-1 flex h-5 min-w-5 items-center justify-center rounded-md px-1 text-xs font-medium tabular-nums select-none group-data-[collapsible=icon]:hidden peer-data-[size=default]/menu-button:top-1.5 peer-data-[size=lg]/menu-button:top-2.5 peer-data-[size=sm]/menu-button:top-1',
         className
       )}
       {...props}
@@ -588,7 +592,7 @@ function SidebarMenuSubButton({
       data-size={size}
       data-active={isActive}
       className={cn(
-        'ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground active:bg-sidebar-accent active:text-sidebar-accent-foreground data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground [&>svg]:text-sidebar-accent-foreground flex h-7 min-w-0 -translate-x-px items-center gap-2 overflow-hidden rounded-md px-2 text-white outline-hidden group-data-[collapsible=icon]:hidden focus-visible:ring-2 disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[size=md]:text-sm data-[size=sm]:text-xs [&>span:last-child]:truncate [&>svg]:size-5 [&>svg]:shrink-0',
+        'ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground active:bg-sidebar-accent active:text-sidebar-accent-foreground data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground [&>svg]:text-sidebar-accent-foreground text-sidebar-foreground flex h-7 min-w-0 -translate-x-px items-center gap-2 overflow-hidden rounded-md px-2 outline-hidden group-data-[collapsible=icon]:hidden focus-visible:ring-2 disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[size=md]:text-sm data-[size=sm]:text-xs [&>span:last-child]:truncate [&>svg]:size-5 [&>svg]:shrink-0',
         className
       )}
       {...props}

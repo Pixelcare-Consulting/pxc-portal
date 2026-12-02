@@ -241,7 +241,7 @@ export default function OpportunityContent({ stageOptions }: OpportunityContentP
               <CanView subject={PERMISSIONS_CODES.OPPORTUNITIES} action={PERMISSIONS_ALLOWED_ACTIONS.RESTORE}>
                 <TooltipWrapper label='Restore'>
                   <Button variant='ghost' size='icon-sm' onClick={() => restoreConfirm.open({ code, title })}>
-                    <Icons.restore className='size-5 text-blue-500' />
+                    <Icons.restore className='text-primary size-5' />
                   </Button>
                 </TooltipWrapper>
               </CanView>

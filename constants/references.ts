@@ -7,6 +7,7 @@ import {
   RefCommonSeed,
   RefCommonShapeGuard,
   RefGroup,
+  RefMenuGroup,
   RefOpportunityStageSeed,
   RefUncommonKey,
   RefUncommonMappingValue
@@ -110,6 +111,17 @@ export const REF_UNCOMMON_MAPPING: Record<RefUncommonKey, RefUncommonMappingValu
 }
 
 export const REF_UNCOMMON_MENU: RefUncommonMappingValue[] = Object.values(REF_UNCOMMON_MAPPING)
+
+//* the references tab cards, grouped and sorted by title
+export const REF_MENU_GROUPS: RefMenuGroup[] = Object.entries(REF_GROUPS)
+  .map(([group, { title, description }]) => ({
+    title,
+    description,
+    menu: [...Object.values(REF_COMMON_MAPPING), ...REF_UNCOMMON_MENU]
+      .filter((item) => item.group === group)
+      .sort((a, b) => a.title.localeCompare(b.title))
+  }))
+  .filter((group) => group.menu.length > 0)
 
 //* '<group>/<slug>' -> model key, so /settings/references/[group]/[key] can resolve a URL without trusting the segments
 export const REF_COMMON_BY_PATH = new Map<string, RefCommonKey>(
