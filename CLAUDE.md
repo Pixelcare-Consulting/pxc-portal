@@ -103,6 +103,8 @@ Permission codes and allowed actions are declared in [constants/permission.ts](c
 - Server side: `ctx.ability` from the middleware, or `getCurrentUserWithAbility()` in [actions/user.ts](actions/user.ts).
 - Client side: `AbilityContext` ([contexts/ability.ts](contexts/ability.ts)) provided by `components/providers/rbac-guard-provider.tsx`; gate UI with `<Can I='edit' a='p-users'>` ([components/rbac/can.tsx](components/rbac/can.tsx)) or `CanView`.
 
+A permission that only makes sense inside another module sits under it. Set `parentCode` to the module's code, set `isParent: true` on the module, and drop the repeated prefix from the child's name. Lead and opportunity Stage Updates sit under Leads and Opportunities, and References sits under Settings. The nesting only draws the role form's tree (`buildPermissionTree`). CASL still checks each code on its own, so granting a parent never grants its children.
+
 Adding a module means: add a `PERMISSIONS_CODES` entry + `DEFAULT_PERMISSIONS` record, reseed, then guard the UI and the page. **Reseeding wipes the database, so it is a development-only step.** In production insert the `Permission` and `RolePermission` rows by hand.
 
 ### Data tables

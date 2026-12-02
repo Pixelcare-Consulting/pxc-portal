@@ -58,7 +58,7 @@ export const DEFAULT_PERMISSIONS: PermissionCreateManyInput[] = [
     code: PERMISSIONS_CODES['SETTINGS'],
     name: 'Settings',
     description: 'Settings Module',
-    isParent: false,
+    isParent: true,
     parentCode: null,
     isSystem: true,
     allowedActions: ['view', 'edit']
@@ -68,7 +68,7 @@ export const DEFAULT_PERMISSIONS: PermissionCreateManyInput[] = [
     name: 'References',
     description: 'References Module',
     isParent: false,
-    parentCode: null,
+    parentCode: PERMISSIONS_CODES['SETTINGS'],
     isSystem: true,
     allowedActions: ['view', 'create', 'edit', 'delete', 'restore', 'export']
   },
@@ -103,7 +103,7 @@ export const DEFAULT_PERMISSIONS: PermissionCreateManyInput[] = [
     code: PERMISSIONS_CODES['LEADS'],
     name: 'Leads',
     description: 'Leads Module',
-    isParent: false,
+    isParent: true,
     parentCode: null,
     isSystem: true,
     allowedActions: ['view', 'create', 'edit', 'delete', 'restore', 'export']
@@ -112,26 +112,26 @@ export const DEFAULT_PERMISSIONS: PermissionCreateManyInput[] = [
     code: PERMISSIONS_CODES['OPPORTUNITIES'],
     name: 'Opportunities',
     description: 'Opportunities Module',
-    isParent: false,
+    isParent: true,
     parentCode: null,
     isSystem: true,
     allowedActions: ['view', 'create', 'edit', 'delete', 'restore', 'export']
   },
   {
     code: PERMISSIONS_CODES['LEAD_STAGE_UPDATES'],
-    name: 'Lead Stage Updates',
+    name: 'Stage Updates',
     description: 'Moving a lead to a new stage, and its history',
     isParent: false,
-    parentCode: null,
+    parentCode: PERMISSIONS_CODES['LEADS'],
     isSystem: true,
     allowedActions: ['view', 'create', 'edit']
   },
   {
     code: PERMISSIONS_CODES['OPPORTUNITY_STAGE_UPDATES'],
-    name: 'Opportunity Stage Updates',
+    name: 'Stage Updates',
     description: 'Moving an opportunity to a new stage, and its history',
     isParent: false,
-    parentCode: null,
+    parentCode: PERMISSIONS_CODES['OPPORTUNITIES'],
     isSystem: true,
     allowedActions: ['view', 'create', 'edit']
   }
