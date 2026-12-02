@@ -38,6 +38,14 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
+  --color-primary-light: var(--primary-light);
+  --color-primary-dark: var(--primary-dark);
+  --color-loading-bar: var(--loading-bar);
+  --color-highlight: var(--highlight);
+  --color-signin-panel: var(--signin-panel);
+  --color-signin-accent: var(--signin-accent);
+  --color-signin-accent-muted: var(--signin-accent-muted);
+  --color-signin-panel-foreground: var(--signin-panel-foreground);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -78,16 +86,28 @@
   --chart-4: oklch(0.488 0.243 264.376);
   --chart-5: oklch(0.424 0.199 265.638);
   --radius: 0.45rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar: oklch(28.2% 0.091 267.935); /** (custom) - blue-950 */
+  --sidebar-foreground: oklch(1 0 0); /** (custom) - white */
   --sidebar-primary: oklch(0.546 0.245 262.881);
   --sidebar-primary-foreground: oklch(0.97 0.014 254.604);
-  --sidebar-accent: oklch(80.9% 0.105 251.813 / 0.15); /** (custom) - blue-300 at 15% opacity */
-  --sidebar-accent-foreground: oklch(80.9% 0.105 251.813); /** (custom) - blue-300 */
-  --sidebar-ring: oklch(0.708 0 0);
+  --sidebar-brand-accent: oklch(80.9% 0.105 251.813); /** (custom) - blue-300, the theme setting overrides it */
+  --sidebar-accent: color-mix(in oklch, var(--sidebar-brand-accent) 15%, transparent);
+  --sidebar-accent-foreground: var(--sidebar-brand-accent);
+  --sidebar-ring: color-mix(in oklch, var(--sidebar-foreground) 30%, transparent);
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
-  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-border: color-mix(in oklch, var(--sidebar-foreground) 15%, transparent);
+
+  /** (custom) - brand vars, the theme setting overrides the base ones */
+  --primary-light: color-mix(in oklch, var(--primary), white 30%);
+  --primary-dark: color-mix(in oklch, var(--primary), black 35%);
+  --loading-bar: var(--primary);
+  --highlight: var(--primary);
+  --signin-panel: #0b1d5c;
+  --signin-panel-dark: color-mix(in oklch, var(--signin-panel), black 40%);
+  --signin-panel-foreground: oklch(1 0 0);
+  --signin-accent: oklch(80.9% 0.105 251.813);
+  --signin-accent-muted: color-mix(in oklch, var(--signin-accent), var(--primary) 35%);
 }
 
 .dark {

@@ -43,7 +43,7 @@ export default function UserButton({ user }: { user: AuthSessionUser | null }) {
       <DropdownMenuTrigger asChild>
         <Avatar className='size-9 cursor-pointer'>
           <AvatarImage className='object-cover object-center' src={user.image ?? ''} />
-          <AvatarFallback className={cn('bg-primary text-white', getAvatarColorClassName(user.roleColor))}>
+          <AvatarFallback className={cn('bg-primary text-primary-foreground', getAvatarColorClassName(user.roleColor))}>
             {getInitials(user.name ?? '').toUpperCase()}
           </AvatarFallback>
         </Avatar>
@@ -53,7 +53,7 @@ export default function UserButton({ user }: { user: AuthSessionUser | null }) {
         <div className='flex flex-col items-center justify-center gap-y-2 px-2 py-1.5'>
           <Avatar className='size-11'>
             <AvatarImage className='object-cover object-center' src={user.image ?? ''} />
-            <AvatarFallback className={cn('bg-primary text-white', getAvatarColorClassName(user.roleColor))}>
+            <AvatarFallback className={cn('bg-primary text-primary-foreground', getAvatarColorClassName(user.roleColor))}>
               {getInitials(user.name).toUpperCase()}
             </AvatarFallback>
           </Avatar>

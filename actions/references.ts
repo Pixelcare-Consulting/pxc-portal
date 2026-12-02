@@ -183,6 +183,12 @@ export const upsertRefCommon = action
 
         if (!refCommon) return { error: true, status: 404, message: 'Reference not found!', action: actionTag }
 
+        //! the app reads a system reference's code, so it stays fixed
+        if (refCommon.isSystem && data.code !== refCommon.code) {
+          const message = 'System reference codes cannot be changed'
+          return { error: true, status: 403, message, action: actionTag, paths: [{ field: 'code', message }] }
+        }
+
         const updatedRefCommon = await db.$transaction(async (tx) => {
           const txModel = getRefCommonModel(key, tx)
 

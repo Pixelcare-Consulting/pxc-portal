@@ -55,6 +55,15 @@ export const DEFAULT_PERMISSIONS: PermissionCreateManyInput[] = [
     allowedActions: ['view', 'create', 'edit', 'delete', 'restore', 'export']
   },
   {
+    code: PERMISSIONS_CODES['SETTINGS'],
+    name: 'Settings',
+    description: 'Settings Module',
+    isParent: false,
+    parentCode: null,
+    isSystem: true,
+    allowedActions: ['view', 'edit']
+  },
+  {
     code: PERMISSIONS_CODES['REFERENCES'],
     name: 'References',
     description: 'References Module',

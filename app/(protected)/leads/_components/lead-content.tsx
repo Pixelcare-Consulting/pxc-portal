@@ -275,7 +275,7 @@ export default function LeadContent({ options }: LeadContentProps) {
               <CanView subject={PERMISSIONS_CODES.LEADS} action={PERMISSIONS_ALLOWED_ACTIONS.RESTORE}>
                 <TooltipWrapper label='Restore'>
                   <Button variant='ghost' size='icon-sm' onClick={() => restoreConfirm.open({ code, name })}>
-                    <Icons.restore className='size-5 text-blue-500' />
+                    <Icons.restore className='text-primary size-5' />
                   </Button>
                 </TooltipWrapper>
               </CanView>

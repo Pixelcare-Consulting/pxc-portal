@@ -106,7 +106,9 @@ import {
   CircleHelp,
   Lock,
   History,
-  Handshake
+  Handshake,
+  Palette,
+  Library
 } from 'lucide-react'
 
 export const Icons = {
@@ -216,7 +218,9 @@ export const Icons = {
   maximize: Maximize2,
   help: CircleHelp,
   history: History,
-  handshake: Handshake
+  handshake: Handshake,
+  palette: Palette,
+  library: Library
 }
 
 export type Icon = LucideIcon

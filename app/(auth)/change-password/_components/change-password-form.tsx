@@ -17,7 +17,6 @@ import InputField from '@/components/forms/input-field'
 import LoadingButton from '@/components/forms/button-field'
 import { Icons } from '@/components/icons'
 import logger from '@/lib/logger'
-import { DEFAULT_USER_PASSWORD } from '@/constants/user'
 
 export default function ChangePasswordForm() {
   const { data: session } = authClient.useSession()
@@ -26,7 +25,8 @@ export default function ChangePasswordForm() {
     mode: 'onChange',
     values: {
       code: session?.user?.code,
-      oldPassword: DEFAULT_USER_PASSWORD,
+      //* a forced change skips the old password check on the server
+      oldPassword: null,
       newPassword: '',
       newConfirmPassword: ''
     },
@@ -51,6 +51,8 @@ export default function ChangePasswordForm() {
         if ([409].includes(result.status) && result.path === 'newPassword') {
           form.setError('newPassword', { type: 'custom', message: result.message })
         }
+
+        if (result.path === 'newConfirmPassword') form.setError('newConfirmPassword', { type: 'custom', message: result.message })
 
         toast.error(result.message)
         return

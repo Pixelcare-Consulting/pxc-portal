@@ -418,7 +418,7 @@ export const changePassword = action
   .use(authenticationMiddleware)
   .inputSchema(changePasswordFormSchema)
   .action(async ({ ctx, parsedInput }) => {
-    const { code, oldPassword, newPassword } = parsedInput
+    const { code, oldPassword, newPassword, newConfirmPassword } = parsedInput
     const { userCode } = ctx
 
     //* default tag, replaced once the db says which flow this is
@@ -452,6 +452,11 @@ export const changePassword = action
       actionTag = isForceToChangePassword ? 'CHANGED_DEFAULT_PASSWORD' : 'UPDATE_PROFILE_CHANGE_PASSWORD'
 
       if (!newPassword) return { status: 400, error: true, message: 'New password is required!', action: actionTag }
+
+      //! checked here too, a forced change skips the old password so nothing else stops a typo
+      if (newPassword !== newConfirmPassword) {
+        return { status: 400, error: true, message: "New confirm passwords don't match!", action: actionTag, path: 'newConfirmPassword' }
+      }
 
       //* normal profile change, the old password is the proof of identity
       if (!isForceToChangePassword) {

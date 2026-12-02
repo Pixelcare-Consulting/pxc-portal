@@ -39,7 +39,12 @@ import { useEmployeeProfileCompanies } from '@/hooks/safe-actions/user-employee-
 import { EmployeeProfileCompany } from '@/actions/user-employee-profile'
 import EmployeeProfileSection from './employee-profile-section'
 
-type UserFormProps = { pageMetaData: PageMetadata; user: Awaited<ReturnType<typeof getUserByCode>>; currentDbCode: string | null }
+type UserFormProps = {
+  pageMetaData: PageMetadata
+  user: Awaited<ReturnType<typeof getUserByCode>>
+  currentDbCode: string | null
+  defaultPassword?: string
+}
 
 //* one row per active company, filled from the saved employee of that company
 function buildEmployeeProfileRows(
@@ -52,7 +57,7 @@ function buildEmployeeProfileRows(
   })
 }
 
-export default function UserForm({ pageMetaData, user, currentDbCode }: UserFormProps) {
+export default function UserForm({ pageMetaData, user, currentDbCode, defaultPassword = '' }: UserFormProps) {
   const router = useRouter()
 
   const { code } = useParams() as { code: string }
@@ -70,8 +75,9 @@ export default function UserForm({ pageMetaData, user, currentDbCode }: UserForm
       suffix: '',
       username: '',
       email: '',
-      password: '',
-      confirmPassword: '',
+      //* prefilled from Settings → Security
+      password: defaultPassword,
+      confirmPassword: defaultPassword,
       roleCode: 0,
       roleKey: '',
       isActive: true,
@@ -81,7 +87,7 @@ export default function UserForm({ pageMetaData, user, currentDbCode }: UserForm
       isLocked: false,
       employeeProfiles: buildEmployeeProfileRows(employeeProfileCompanies.data)
     }),
-    [employeeProfileCompanies.data]
+    [employeeProfileCompanies.data, defaultPassword]
   )
 
   const values = useMemo(() => {

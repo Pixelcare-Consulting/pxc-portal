@@ -161,21 +161,10 @@ export const changePasswordFormSchema = z
     },
     { message: 'new confirm password must be at least 8 characters', path: ['newConfirmPassword'] }
   )
+  //* runs with or without the old password, a forced change sends none
   .refine(
     (formObj) => {
-      if (formObj.oldPassword && formObj.oldPassword !== null && formObj.oldPassword !== undefined) {
-        if (
-          formObj.newPassword &&
-          formObj.newPassword !== null &&
-          formObj.newPassword !== undefined &&
-          formObj.newConfirmPassword &&
-          formObj.newConfirmPassword !== null &&
-          formObj.newConfirmPassword !== undefined
-        ) {
-          return formObj.newPassword === formObj.newConfirmPassword
-        } else return true
-      }
-
+      if (formObj.newPassword && formObj.newConfirmPassword) return formObj.newPassword === formObj.newConfirmPassword
       return true
     },
     { message: "New confirm passwords don't match", path: ['newConfirmPassword'] }

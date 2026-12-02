@@ -1,5 +1,5 @@
 //* routes that are accessible by everyone - matched by prefix, so subpaths are public too
-export const PUBLIC_ROUTES = ['/examples']
+export const PUBLIC_ROUTES = ['/examples', '/api/settings/app-logo', '/api/settings/app-mark']
 
 //* auth routes
 export const AUTH_ROUTES = ['/signin']

@@ -1,26 +1,23 @@
 import { Icon, Icons } from '@/components/icons'
 import { PERMISSIONS_ALLOWED_ACTIONS, PERMISSIONS_CODES } from './permission'
 
+//* defaults only, the app reads these through settings, see lib/setting-defaults.ts
 export const APP_CONFIG = {
   name: 'PXC Portal',
   fullName: 'Pixelcare Consulting Corporation Portal',
   description: 'A internal portal for Pixelcare Consulting.',
-  creator: 'PXC Dev Team',
-  features: ['Lead Management', 'Quotations', 'Reports', 'User Management', 'Role-Based Access', 'Multi-Tenant Access'],
-  tagLine: 'WE DEVELOP, WE CARE',
   company: 'Pixelcare Consulting Corporation',
-  offices: ['Singapore', 'Malaysia', 'Philippines'],
-  sidebar: {
-    title: 'PXC Portal',
-    subtitle: 'Pixelcare Consulting Corp.'
-  },
+  sidebarSubtitle: 'Pixelcare Consulting Corp.',
   signin: {
     eyebrow: 'PXC PORTAL · INTERNAL',
     title: 'Built for the people',
     titleHighlight: 'behind the projects.',
-    description: "Pixelcare's internal workspace. The tools and records the team needs to keep daily work moving, all in one place."
+    description: "Pixelcare's internal workspace. The tools and records the team needs to keep daily work moving, all in one place.",
+    features: ['Lead Management', 'Quotations', 'Reports', 'User Management', 'Role-Based Access', 'Multi-Tenant Access'],
+    offices: ['Singapore', 'Malaysia', 'Philippines'],
+    tagLine: 'WE DEVELOP, WE CARE'
   }
-} as const
+}
 
 export type MenuItem = {
   title: string
@@ -104,6 +101,15 @@ export const MENU_GROUPS: MenuGroup[] = [
         icon: Icons.recieptText,
         items: [],
         subjects: PERMISSIONS_CODES.SALES_QUOTATIONS,
+        actions: [PERMISSIONS_ALLOWED_ACTIONS.VIEW]
+      },
+      {
+        title: 'Settings',
+        url: '/settings',
+        icon: Icons.settings,
+        items: [],
+        //* either one opens settings, the page hides the tabs they can't see
+        subjects: [PERMISSIONS_CODES.SETTINGS, PERMISSIONS_CODES.REFERENCES],
         actions: [PERMISSIONS_ALLOWED_ACTIONS.VIEW]
       }
     ]

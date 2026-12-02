@@ -77,7 +77,7 @@ export async function getDataTableRefOpportunityStagesSvr(params: DataTableParam
     const currentFilters = where.AND as Prisma.RefOpportunityStageWhereInput[]
 
     const filters = buildColumnFiltersWhere<typeof modelName>(columnFilters, {
-      stringFields: [{ field: 'color', nullable: true }],
+      stringFields: [{ field: 'color', nullable: true }, { field: 'status' }],
       numericFields: [{ field: 'probability' }],
       booleanFields: [{ field: 'isActive' }, { field: 'isDefault' }],
       dateFields: [{ field: 'createdAt' }, { field: 'updatedAt' }]
@@ -139,6 +139,17 @@ export const upsertRefOpportunityStage = action
         const refOpportunityStage = await db.refOpportunityStage.findUnique({ where: { code: originalCode } })
 
         if (!refOpportunityStage) return { error: true, status: 404, message: 'Stage not found!', action: actionTag }
+
+        //! the app reads a system stage's code, status and probability, so they stay fixed
+        if (refOpportunityStage.isSystem) {
+          const paths = [
+            data.code !== refOpportunityStage.code && { field: 'code', message: 'System stage codes cannot be changed' },
+            data.status !== refOpportunityStage.status && { field: 'status', message: 'System stage status cannot be changed' },
+            data.probability !== refOpportunityStage.probability && { field: 'probability', message: 'System stage probability cannot be changed' }
+          ].filter((path): path is { field: string; message: string } => !!path)
+
+          if (paths.length > 0) return { error: true, status: 403, message: 'System stages are locked!', action: actionTag, paths }
+        }
 
         const updatedRefOpportunityStage = await db.$transaction(async (tx) => {
           const refOpportunityStage = await tx.refOpportunityStage.update({

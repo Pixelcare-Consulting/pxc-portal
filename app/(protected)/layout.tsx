@@ -2,16 +2,19 @@ import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 
 import { auth } from '@/lib/auth'
+import { getSetting } from '@/lib/setting'
 import { getSapDatabaseAccess, setSessionDbCode } from '@/lib/sap/access'
 import { CHOOSE_DATABASE_ROUTE, PATHNAME_HEADER } from '@/constants/routes'
+import { SETTING_KEYS } from '@/constants/setting'
 import RBACGuardProvider from '@/components/providers/rbac-guard-provider'
+import AppSettingsProvider from '@/components/providers/app-settings-provider'
 import AppPanelLayout from './_components/app-panel-layout'
 
 export default async function ProtectedRouteLayout({ children }: { children: React.ReactNode }) {
   const requestHeaders = await headers()
 
   //* the ability-driven sidebar needs the session at render time, so it is resolved here and passed down rather than fetched client-side
-  const session = await auth.api.getSession({ headers: requestHeaders })
+  const [session, appSettings] = await Promise.all([auth.api.getSession({ headers: requestHeaders }), getSetting(SETTING_KEYS.APP)])
 
   //* the session keeps the database it was given, so access removed after picking is caught here
   if (session?.session.dbCode) {
@@ -32,10 +35,12 @@ export default async function ProtectedRouteLayout({ children }: { children: Rea
   const user = session?.user ? { roleKey: session.user.roleKey, rolePermissions: session.user.rolePermissions } : null
 
   return (
-    <RBACGuardProvider user={user}>
-      <AppPanelLayout user={session?.user ?? null} dbCode={session?.session.dbCode ?? null}>
-        {children}
-      </AppPanelLayout>
-    </RBACGuardProvider>
+    <AppSettingsProvider value={appSettings}>
+      <RBACGuardProvider user={user}>
+        <AppPanelLayout user={session?.user ?? null} dbCode={session?.session.dbCode ?? null}>
+          {children}
+        </AppPanelLayout>
+      </RBACGuardProvider>
+    </AppSettingsProvider>
   )
 }
