@@ -30,17 +30,17 @@ import TextareaField from '@/components/forms/textarea-field'
 import { useRolePermissions } from '@/hooks/safe-actions/role-permission'
 import { useSubmitGuard } from '@/hooks/use-submit-guard'
 import { usePermissions } from '@/hooks/safe-actions/permission'
-import { useRoleReports } from '@/hooks/safe-actions/role-report'
 import { useSubmitIntent } from '@/hooks/use-submit-intent'
 import { useReports } from '@/hooks/safe-actions/report'
 import { useActiveSapDatabases } from '@/hooks/safe-actions/sap-database'
-import CheckboxGroupField from '@/components/forms/checkbox-group-field'
 import Alert from '@/components/alert'
 import { SUPER_USER_ROLE_KEY } from '@/constants/role'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useFieldArray } from 'react-hook-form'
 import { buildPermissionTree, getAssignablePermissions } from '@/lib/permissions'
 import { PermissionTreeNode } from './role-permission-tree-node'
+import RoleReportsTable from './role-reports-table'
+import RoleSapDatabasesTable from './role-sap-databases-table'
 import { Checkbox } from '@/components/ui/checkbox'
 import CanView from '@/components/rbac/can-view'
 import { PERMISSIONS_ALLOWED_ACTIONS, PERMISSIONS_CODES } from '@/constants/permission'
@@ -69,7 +69,8 @@ export default function RoleForm({ pageMetaData, role }: RoleFormProps) {
       color: undefined,
       permissions: [],
       roles: [],
-      sapDatabases: []
+      sapDatabases: [],
+      reports: []
     }),
     []
   )
@@ -77,7 +78,6 @@ export default function RoleForm({ pageMetaData, role }: RoleFormProps) {
   const permissions = usePermissions()
   const rolePermissions = useRolePermissions(role?.code ?? -1)
   const reports = useReports()
-  const roleReports = useRoleReports(role?.code)
   const activeSapDatabases = useActiveSapDatabases()
 
   const upsertRoleAction = useAction(upsertRole)
@@ -96,7 +96,9 @@ export default function RoleForm({ pageMetaData, role }: RoleFormProps) {
         color: role.color,
         permissions: [],
         roles: [],
-        sapDatabases: role.roleSapDatabases.map((rsd) => rsd.sapDatabaseCode)
+        //* inactive links stay saved but are not shown, so they never reach the form
+        sapDatabases: role.roleSapDatabases.filter((rsd) => rsd.sapDatabase.isActive).map((rsd) => rsd.sapDatabaseCode),
+        reports: role.roleReports.map((rr) => rr.reportCode)
       }
     }
 
@@ -122,6 +124,8 @@ export default function RoleForm({ pageMetaData, role }: RoleFormProps) {
   const color = useWatch({ control: form.control, name: 'color' })
   const permissionsFormData = useWatch({ control: form.control, name: 'permissions' }) || []
   const roles = useWatch({ control: form.control, name: 'roles' }) || []
+  const sapDatabasesValue = useWatch({ control: form.control, name: 'sapDatabases' }) || []
+  const reportsValue = useWatch({ control: form.control, name: 'reports' }) || []
 
   const isSystem = role?.isSystem ?? false
 
@@ -243,20 +247,6 @@ export default function RoleForm({ pageMetaData, role }: RoleFormProps) {
 
     replace(initial)
   }, [permissions.isLoading, rolePermissions.isLoading, role?.code, permissions.data?.length])
-
-  //* linked inactive databases stay listed, so saving does not silently drop them
-  const sapDatabaseOptions = useMemo(() => {
-    //* wait for the list, or every linked database shows as inactive for a moment
-    if (activeSapDatabases.isLoading) return []
-
-    const options = activeSapDatabases.data.map((sapDb) => ({ value: sapDb.dbCode, label: `${sapDb.name} (${sapDb.dbCode})` }))
-
-    const linkedInactive = (role?.roleSapDatabases ?? [])
-      .filter((rsd) => !options.some((option) => option.value === rsd.sapDatabaseCode))
-      .map((rsd) => ({ value: rsd.sapDatabaseCode, label: `${rsd.sapDatabase.name} (${rsd.sapDatabaseCode}) (Inactive)` }))
-
-    return [...options, ...linkedInactive]
-  }, [activeSapDatabases.isLoading, activeSapDatabases.data, role?.roleSapDatabases])
 
   //* update role key based on name
   useEffect(() => {
@@ -440,25 +430,36 @@ export default function RoleForm({ pageMetaData, role }: RoleFormProps) {
                       </div>
                     </TabsContent>
 
-                    {!isReportingDisabled && <TabsContent value='2' className='min-h-0 flex-1'></TabsContent>}
+                    {!isReportingDisabled && (
+                      <TabsContent value='2' className='min-h-0 flex-1'>
+                        <div className='flex flex-col gap-4 p-2'>
+                          {isAdmin && <Alert variant='default' message='This role can always open every report.' />}
+
+                          <p className='text-muted-foreground text-sm'>Reports users with this role can open on the module pages.</p>
+
+                          <RoleReportsTable
+                            data={reports.data}
+                            value={reportsValue}
+                            onChange={(codes) => form.setValue('reports', codes, { shouldDirty: true })}
+                            isLoading={reports.isLoading}
+                            isDisabled={isAdmin}
+                          />
+                        </div>
+                      </TabsContent>
+                    )}
 
                     <TabsContent value='3' className='min-h-0 flex-1'>
                       <div className='flex flex-col gap-4 p-2'>
                         {isAdmin && <Alert variant='default' message='This role always has access to every SAP database.' />}
 
-                        {!activeSapDatabases.isLoading && sapDatabaseOptions.length < 1 && (
-                          <p className='text-muted-foreground text-sm'>No SAP databases yet. Add them with pnpm db:seed:sap-database.</p>
-                        )}
+                        <p className='text-muted-foreground text-sm'>Active databases users with this role can pick after signing in.</p>
 
-                        <CheckboxGroupField
-                          control={form.control}
-                          name='sapDatabases'
-                          label='SAP Databases'
-                          description='Databases users with this role can pick after signing in.'
-                          direction='vertical'
-                          data={sapDatabaseOptions}
+                        <RoleSapDatabasesTable
+                          data={activeSapDatabases.data}
+                          value={sapDatabasesValue}
+                          onChange={(dbCodes) => form.setValue('sapDatabases', dbCodes, { shouldDirty: true })}
                           isLoading={activeSapDatabases.isLoading}
-                          extendedProps={{ checkboxProps: { disabled: isAdmin } }}
+                          isDisabled={isAdmin}
                         />
                       </div>
                     </TabsContent>

@@ -68,10 +68,13 @@ export async function getSapDatabaseAccess(dbCode?: string | null, roleCode?: nu
 //* the session's database for server components, null when unset or no longer allowed
 export async function getCurrentDbCode() {
   const session = await auth.api.getSession({ headers: await headers() })
+
+  //! read from the session, never the request, set by the company switcher
   const dbCode = session?.session.dbCode
 
   if (!dbCode) return null
 
+  //* the role must be given this database and it must be active
   const { isAllowed } = await getSapDatabaseAccess(dbCode, session.user?.roleCode)
 
   return isAllowed ? dbCode : null
