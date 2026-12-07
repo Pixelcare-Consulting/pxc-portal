@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { format } from 'date-fns'
 import { useAction } from 'next-safe-action/hooks'
 import { useFieldArray, useFormContext, useWatch } from 'react-hook-form'
 import { DragDropProvider } from '@dnd-kit/react'
@@ -10,7 +11,7 @@ import { toast } from 'sonner'
 import { getItemDefaultsClient } from '@/actions/sales-quotation'
 import { QuotationLineRow, QuotationRow, SalesQuotationForm } from '@/schema/sales-quotation'
 import { SapDocType, SapVatGroup } from '@/types/sap'
-import { computeLineTotal, formatAmount, newLineRow, newRowKey, newTextRow } from '@/lib/sales-quotation'
+import { formatAmount, getLineCurrency, newLineRow, newRowKey, newTextRow } from '@/lib/sales-quotation'
 import { withCurrentOption } from '@/lib/form'
 import { logger } from '@/lib/logger'
 import { cn } from '@/lib/utils'
@@ -35,10 +36,19 @@ import { GLAccountPickerModal, ItemPickerModal } from './picker-modals'
 
 type QuotationLinesTableProps = {
   docType: SapDocType
-  priceList: number | null
+  cardCode: string
+  docDate: Date | null
+  docCurrency: string //* the quotation's currency, a line without its own follows it
+  lineTotals: (number | null)[] //* by row index, in the quotation's currency, null when a rate is missing
   vatGroups: SapVatGroup[]
   isLookupsLoading: boolean
 }
+
+//* wait this long after the last quantity, customer or date change before asking sap again
+const REPRICE_DELAY = 400
+
+//* what a line was last priced for, a change means sap is asked again
+const toPriceKey = (row: QuotationLineRow, cardCode: string, day: string) => `${row.ItemCode}|${row.Quantity}|${cardCode}|${day}`
 
 type FieldOption = { value: string; label: string; code: string; isActive?: boolean }
 
@@ -47,7 +57,15 @@ const LINES_PAGE_SIZES = [10, 20, 50]
 
 const NUMBER_INPUT = { type: 'number', step: '0.01', min: 0, className: 'text-right tabular-nums' }
 
-export default function QuotationLinesTable({ docType, priceList, vatGroups, isLookupsLoading }: QuotationLinesTableProps) {
+export default function QuotationLinesTable({
+  docType,
+  cardCode,
+  docDate,
+  docCurrency,
+  lineTotals,
+  vatGroups,
+  isLookupsLoading
+}: QuotationLinesTableProps) {
   const form = useFormContext<SalesQuotationForm>()
 
   const rows = useFieldArray({ control: form.control, name: 'rows', keyName: 'fieldId' })
@@ -62,18 +80,43 @@ export default function QuotationLinesTable({ docType, priceList, vatGroups, isL
   const [itemPickerIndex, setItemPickerIndex] = useState<number | null>(null)
   const [glPickerIndex, setGlPickerIndex] = useState<number | null>(null)
 
-  //* the picker lists active output tax codes, a row already on an inactive one keeps it
-  const vatOptions = useMemo(() => {
-    const active = vatGroups
-      .filter((v) => v.Inactive !== 'tYES')
-      .map((v): FieldOption => ({ value: v.Code, label: `${v.Code} - ${v.Name}`, code: v.Code }))
-    const used = new Set(watchedRows.flatMap((row) => (row.kind === 'line' && row.VatGroup ? [row.VatGroup] : [])))
+  //* only active output tax codes, sap rejects an inactive one on a new or changed line
+  const activeVatOptions = useMemo(
+    () =>
+      vatGroups
+        .filter((v) => v.Inactive !== 'tYES')
+        .map((v): FieldOption => ({ value: v.Code, label: `${v.Code} - ${v.Name}`, code: v.Code })),
+    [vatGroups]
+  )
 
-    return [...used].reduce((options, code) => {
-      const group = vatGroups.find((v) => v.Code === code)
-      return withCurrentOption(options, { value: code, label: group ? `${group.Code} - ${group.Name}` : code, code, isActive: false })
-    }, active)
-  }, [vatGroups, watchedRows])
+  //* the inactive code each saved line already has, by line number
+  const savedRows = form.formState.defaultValues?.rows
+  const savedInactiveVat = useMemo(() => {
+    const inactive = new Set(vatGroups.filter((v) => v.Inactive === 'tYES').map((v) => v.Code))
+    const saved = new Map<number, string>()
+
+    for (const row of savedRows ?? []) {
+      if (row?.kind === 'line' && row.LineNum !== null && row.LineNum !== undefined && row.VatGroup && inactive.has(row.VatGroup)) {
+        saved.set(row.LineNum, row.VatGroup)
+      }
+    }
+
+    return saved
+  }, [vatGroups, savedRows])
+
+  //* a saved line keeps its own inactive code, no other line can pick it
+  const getVatOptions = (row: QuotationRow | undefined) => {
+    const code = row?.kind === 'line' && row.LineNum !== null ? savedInactiveVat.get(row.LineNum) : undefined
+    if (!code) return activeVatOptions
+
+    const group = vatGroups.find((v) => v.Code === code)
+    return withCurrentOption(activeVatOptions, {
+      value: code,
+      label: group ? `${group.Code} - ${group.Name}` : code,
+      code,
+      isActive: false
+    })
+  }
 
   //* lines are paged, the row indexes below stay global
   const [pageSize, setPageSize] = useState(LINES_PAGE_SIZES[0])
@@ -122,6 +165,65 @@ export default function QuotationLinesTable({ docType, priceList, vatGroups, isL
     setGlPickerIndex(null)
   }
 
+  const day = docDate ? format(docDate, 'yyyy-MM-dd') : format(new Date(), 'yyyy-MM-dd')
+
+  //* the price key each line was last priced with, keyed by row key so reordering keeps it
+  const pricedFor = useRef(new Map<string, string>())
+
+  //* sap's price, its currency and discount, no currency means sap has no price so the line follows the quotation
+  const applyPrice = (index: number, price: { UnitPrice: number; Currency: string | null; DiscountPercent: number }) => {
+    form.setValue(`rows.${index}.UnitPrice`, price.UnitPrice ?? 0, { shouldDirty: true })
+    form.setValue(`rows.${index}.Currency`, price.Currency ?? '', { shouldDirty: true })
+    form.setValue(`rows.${index}.DiscountPercent`, price.DiscountPercent ?? 0, { shouldDirty: true })
+    form.setValue(`rows.${index}.isPriceTyped`, false)
+  }
+
+  //* typing a price or discount keeps it, sap's pricing never overwrites it again
+  const markPriceTyped = (index: number) => form.setValue(`rows.${index}.isPriceTyped`, true)
+
+  //* lines still on sap's price follow quantity, customer and date changes, like the sap client
+  const repriceKey = cardCode
+    ? watchedRows
+        .flatMap((row) =>
+          row.kind === 'line' && !row.isPriceTyped && row.ItemCode ? [`${row.key}=${toPriceKey(row, cardCode, day)}`] : []
+        )
+        .join(',')
+    : ''
+
+  useEffect(() => {
+    if (!repriceKey || isService) return
+
+    const timer = setTimeout(() => {
+      const stale = (form.getValues('rows') ?? []).flatMap((row) =>
+        row.kind === 'line' && !row.isPriceTyped && row.ItemCode && pricedFor.current.get(row.key) !== toPriceKey(row, cardCode, day)
+          ? [row]
+          : []
+      )
+
+      stale.forEach(async (asked) => {
+        const askedKey = toPriceKey(asked, cardCode, day)
+        pricedFor.current.set(asked.key, askedKey)
+
+        try {
+          const response = await getItemDefaultsClient({ itemCode: asked.ItemCode, cardCode, quantity: asked.Quantity, date: day })
+          const defaults = response?.data
+          if (!defaults) return
+
+          //! the row may have moved, changed or been typed over while sap answered
+          const index = (form.getValues('rows') ?? []).findIndex((row) => row.key === asked.key)
+          const current = index < 0 ? undefined : (form.getValues(`rows.${index}`) as QuotationLineRow)
+          if (!current || current.isPriceTyped || toPriceKey(current, cardCode, day) !== askedKey) return
+
+          applyPrice(index, defaults)
+        } catch (err: any) {
+          logger.error(err, '[QUOTATION_LINES_REPRICE_ERROR]:')
+        }
+      })
+    }, REPRICE_DELAY)
+
+    return () => clearTimeout(timer)
+  }, [repriceKey])
+
   const handleSelectItem = async (itemCode: string, itemName: string) => {
     const index = itemPickerIndex
     setItemPickerIndex(null)
@@ -131,8 +233,14 @@ export default function QuotationLinesTable({ docType, priceList, vatGroups, isL
     form.setValue(`rows.${index}.ItemCode`, itemCode, { shouldValidate: true, shouldDirty: true })
     form.setValue(`rows.${index}.ItemDescription`, itemName, { shouldDirty: true })
 
+    //* a picked item is sap's price again, and marked as priced so the repricing below does not ask twice
+    form.setValue(`rows.${index}.isPriceTyped`, false)
+    const asked = form.getValues(`rows.${index}`) as QuotationLineRow
+    const askedKey = toPriceKey(asked, cardCode, day)
+    pricedFor.current.set(asked.key, askedKey)
+
     try {
-      const response = await itemDefaultsAction.executeAsync({ itemCode, priceList })
+      const response = await itemDefaultsAction.executeAsync({ itemCode, cardCode: cardCode || null, quantity: asked.Quantity, date: day })
       const defaults = response?.data
 
       if (!defaults) {
@@ -140,9 +248,17 @@ export default function QuotationLinesTable({ docType, priceList, vatGroups, isL
         return
       }
 
-      form.setValue(`rows.${index}.ItemDescription`, defaults.ItemName, { shouldDirty: true })
-      form.setValue(`rows.${index}.UnitPrice`, defaults.UnitPrice ?? 0, { shouldDirty: true })
-      if (defaults.SalesVATGroup) form.setValue(`rows.${index}.VatGroup`, defaults.SalesVATGroup, { shouldDirty: true })
+      //! the row may have moved or changed while sap answered
+      const currentIndex = (form.getValues('rows') ?? []).findIndex((row) => row.key === asked.key)
+      const current = currentIndex < 0 ? undefined : (form.getValues(`rows.${currentIndex}`) as QuotationLineRow)
+      if (!current || current.ItemCode !== itemCode) return
+
+      form.setValue(`rows.${currentIndex}.ItemDescription`, defaults.ItemName, { shouldDirty: true })
+      //* an item's inactive default tax code is left out, sap would reject it
+      const isVatActive = activeVatOptions.some((option) => option.value === defaults.SalesVATGroup)
+      if (defaults.SalesVATGroup && isVatActive)
+        form.setValue(`rows.${currentIndex}.VatGroup`, defaults.SalesVATGroup, { shouldDirty: true })
+      if (!current.isPriceTyped && toPriceKey(current, cardCode, day) === askedKey) applyPrice(currentIndex, defaults)
     } catch (err: any) {
       logger.error(err, '[QUOTATION_LINES_SELECT_ITEM_ERROR]:')
       toast.error('Could not load the item price and tax code from SAP.')
@@ -151,7 +267,11 @@ export default function QuotationLinesTable({ docType, priceList, vatGroups, isL
 
   const duplicateRow = (index: number) => {
     const row = form.getValues(`rows.${index}`)
-    insertRow(index + 1, row.kind === 'line' ? { ...row, key: newRowKey(), LineNum: null } : { ...row, key: newRowKey() })
+    if (row.kind !== 'line') return insertRow(index + 1, { ...row, key: newRowKey() })
+
+    //* the copy is a new line, so an inactive tax code is not copied
+    const isVatActive = activeVatOptions.some((option) => option.value === row.VatGroup)
+    insertRow(index + 1, { ...row, key: newRowKey(), LineNum: null, VatGroup: isVatActive ? row.VatGroup : '' })
   }
 
   const rowsError = form.formState.errors.rows?.message ?? form.formState.errors.rows?.root?.message
@@ -267,7 +387,8 @@ export default function QuotationLinesTable({ docType, priceList, vatGroups, isL
                         )
                       }
 
-                      const lineTotal = row?.kind === 'line' ? computeLineTotal(row as QuotationLineRow, docType) : 0
+                      const lineTotal = lineTotals[index] ?? null
+                      const lineCurrency = row?.kind === 'line' ? getLineCurrency(row as QuotationLineRow, docCurrency) : docCurrency
 
                       return (
                         <>
@@ -319,7 +440,12 @@ export default function QuotationLinesTable({ docType, priceList, vatGroups, isL
                                   control={form.control}
                                   name={`rows.${index}.UnitPrice`}
                                   isHideLabel
-                                  extendedProps={{ inputProps: NUMBER_INPUT }}
+                                  isWithAddon={!!lineCurrency}
+                                  extendedProps={{
+                                    inputProps: { ...NUMBER_INPUT, onInput: () => markPriceTyped(index) },
+                                    inputGroupInputProps: { ...NUMBER_INPUT, onInput: () => markPriceTyped(index) },
+                                    inputGroupAddonProps: { children: <span className='text-muted-foreground'>{lineCurrency}</span> }
+                                  }}
                                 />
                               </TableCell>
                               <TableCell className='align-top'>
@@ -327,7 +453,7 @@ export default function QuotationLinesTable({ docType, priceList, vatGroups, isL
                                   control={form.control}
                                   name={`rows.${index}.DiscountPercent`}
                                   isHideLabel
-                                  extendedProps={{ inputProps: { ...NUMBER_INPUT, max: 100 } }}
+                                  extendedProps={{ inputProps: { ...NUMBER_INPUT, max: 100, onInput: () => markPriceTyped(index) } }}
                                 />
                               </TableCell>
                             </>
@@ -340,7 +466,7 @@ export default function QuotationLinesTable({ docType, priceList, vatGroups, isL
                               key={`vat-${isLookupsLoading}`}
                               name={`rows.${index}.VatGroup`}
                               label='Tax Code'
-                              data={vatOptions}
+                              data={getVatOptions(watchedRows[index])}
                               isLoading={isLookupsLoading}
                               isHideLabel
                             />
@@ -355,8 +481,14 @@ export default function QuotationLinesTable({ docType, priceList, vatGroups, isL
                                 extendedProps={{ inputProps: NUMBER_INPUT }}
                               />
                             ) : (
-                              <div className='bg-muted flex h-9 items-center justify-end rounded-md px-3 text-sm tabular-nums'>
-                                {formatAmount(lineTotal)}
+                              //* in the quotation's currency, like sap's total (doc)
+                              <div
+                                className={cn(
+                                  'bg-muted flex h-9 items-center justify-end rounded-md px-3 text-sm tabular-nums',
+                                  lineTotal === null && 'text-destructive text-xs'
+                                )}
+                              >
+                                {lineTotal === null ? 'No exchange rate' : formatAmount(lineTotal)}
                               </div>
                             )}
                           </TableCell>

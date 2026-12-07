@@ -4,7 +4,7 @@ import { FormProvider, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 
 import { SigninSettingForm, signinSettingFormSchema } from '@/schema/setting'
-import { SETTING_KEYS, SETTING_MAX_SIGNIN_FEATURES, SETTING_MAX_SIGNIN_OFFICES } from '@/constants/setting'
+import { SETTING_KEYS, SETTING_MAX_SIGNIN_KEY_POINTS, SETTING_MAX_SIGNIN_OFFICES } from '@/constants/setting'
 import { FieldGroup } from '@/components/ui/field'
 import { Row } from '@/components/row'
 import { Column } from '@/components/column'
@@ -34,8 +34,8 @@ export default function SettingsSigninForm({ value, canEdit }: SettingsSigninFor
               <InputField
                 control={form.control}
                 name='eyebrow'
-                label='Eyebrow'
-                description='Small caps line above the title'
+                label='Top Label'
+                description='Small text above the title'
                 extendedProps={{ inputProps: { disabled: isDisabled } }}
               />
             </Column>
@@ -82,16 +82,16 @@ export default function SettingsSigninForm({ value, canEdit }: SettingsSigninFor
             </Column>
 
             <SettingsSubsection
-              title='Features'
-              description={`Pills under the description, drag to reorder, up to ${SETTING_MAX_SIGNIN_FEATURES}`}
+              title='Key Points'
+              description={`Pills under the description, drag to reorder, up to ${SETTING_MAX_SIGNIN_KEY_POINTS}`}
             />
 
             <Column md={6}>
               <SettingsLabelList
-                name='features'
-                itemLabel='Feature'
-                max={SETTING_MAX_SIGNIN_FEATURES}
-                emptyText='No features. The pills are hidden.'
+                name='keyPoints'
+                itemLabel='Key Point'
+                max={SETTING_MAX_SIGNIN_KEY_POINTS}
+                emptyText='No key points. The pills are hidden.'
                 isDisabled={isDisabled}
               />
             </Column>

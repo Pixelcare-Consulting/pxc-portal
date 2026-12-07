@@ -76,7 +76,7 @@ export const SETTINGS_APP_MARK_URL = '/api/settings/app-mark'
 
 export const SETTING_MIN_SIGNIN_ATTEMPTS = 1
 export const SETTING_MAX_SIGNIN_ATTEMPTS = 20
-export const SETTING_MAX_SIGNIN_FEATURES = 8
+export const SETTING_MAX_SIGNIN_KEY_POINTS = 8
 export const SETTING_MAX_SIGNIN_OFFICES = 6
 
 export const SETTING_HEX_COLOR_REGEX = /^#[0-9a-f]{6}$/i

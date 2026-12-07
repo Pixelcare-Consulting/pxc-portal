@@ -14,6 +14,7 @@ import { FilterOption } from '@/types/data-table'
 
 const ROLE_DETAIL_INCLUDE = {
   rolePermissions: true,
+  roleReports: { select: { reportCode: true } },
   roleSapDatabases: {
     include: { sapDatabase: true },
     orderBy: [{ sapDatabase: { order: 'asc' } }, { sapDatabase: { name: 'asc' } }]
@@ -109,10 +110,11 @@ export const upsertRole = action
   .use(authenticationMiddleware)
   .inputSchema(roleFormSchema)
   .action(async ({ ctx, parsedInput }) => {
-    const { code, permissions, roles, sapDatabases, ...data } = parsedInput
+    const { code, permissions, roles, sapDatabases, reports, ...data } = parsedInput
     const { userCode } = ctx
     const actionTag = 'UPSERT_ROLE'
     const uniqueSapDatabases = [...new Set(sapDatabases)] //* a repeated code would break the composite key
+    const uniqueReports = [...new Set(reports)]
 
     try {
       const existingRole = await db.role.findFirst({ where: { key: data.key, ...(code && code !== -1 && { code: { not: code } }) } })
@@ -136,11 +138,19 @@ export const upsertRole = action
               .map((p) => ({ roleCode: role.code, permissionCode: p.code, actions: p.actions }))
           })
 
-          //* replace the role sap databases the same way
-          await tx.roleSapDatabase.deleteMany({ where: { roleCode: role.code } })
+          //* replace the active sap databases only, the form never lists inactive ones so their links stay
+          await tx.roleSapDatabase.deleteMany({ where: { roleCode: role.code, sapDatabase: { isActive: true } } })
 
           await tx.roleSapDatabase.createMany({
-            data: uniqueSapDatabases.map((dbCode) => ({ roleCode: role.code, sapDatabaseCode: dbCode }))
+            data: uniqueSapDatabases.map((dbCode) => ({ roleCode: role.code, sapDatabaseCode: dbCode })),
+            skipDuplicates: true
+          })
+
+          //* replace the role reports the same way
+          await tx.roleReport.deleteMany({ where: { roleCode: role.code } })
+
+          await tx.roleReport.createMany({
+            data: uniqueReports.map((reportCode) => ({ roleCode: role.code, reportCode }))
           })
 
           return role
@@ -168,6 +178,11 @@ export const upsertRole = action
           roleSapDatabases: {
             createMany: {
               data: uniqueSapDatabases.map((dbCode) => ({ sapDatabaseCode: dbCode }))
+            }
+          },
+          roleReports: {
+            createMany: {
+              data: uniqueReports.map((reportCode) => ({ reportCode }))
             }
           }
         }

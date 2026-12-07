@@ -25,7 +25,7 @@ pnpm db:studio      # prisma studio --browser none
 
 There is no test setup in this repo. Verification is `pnpm lint` and `pnpm build`.
 
-Environment variables are documented in [README.md](README.md); `NEXT_PUBLIC_DISABLE_REPORTING` hides the role-report actions. Account lockout reads its attempt count from Settings → Security (default 5) in [actions/auth.ts](actions/auth.ts).
+Environment variables are documented in [README.md](README.md); `NEXT_PUBLIC_DISABLE_REPORTING` hides every report page, tab and role report table. Account lockout reads its attempt count from Settings → Security (default 5) in [actions/auth.ts](actions/auth.ts).
 
 After any edit to [prisma/schema.prisma](prisma/schema.prisma), run `pnpm db:push`. The generated client lives in `prisma/generated/` (gitignored, imported as `@/prisma/generated/client`), not `node_modules`, so a fresh clone must run `pnpm db:generate` before anything typechecks.
 
@@ -209,6 +209,17 @@ Both live in Postgres, scoped per company by `dbCode`. A lead also has a name-on
 - **Everything else.** Reads, deletes and links use the normal safe-action pattern.
 - **Deletes are permanent** for both attachments and links, so neither model has `deletedAt`. `deleteItem` only soft deletes, so an item's attachments survive for restore.
 - **Changing storage.** `pnpm files:migrate --from=<disk> --to=<disk>`, any two disks, either direction. See [docs/file-attachment-migration.md](docs/file-attachment-migration.md).
+
+## Reports
+
+Stimulsoft reports live in the `Report` table, the `.mrt` JSON in `data`. Admins design them at `/reports`, and users open them on a module page or at `/report-viewer`.
+
+- **Modules.** `REPORT_MODULES` in [constants/report.ts](constants/report.ts) lists every page that opens reports and the variables it fills in. `STANDALONE` is the Report Viewer page. A report has one `moduleKey`, and the upsert keeps one `isDefault` per module and type. The Report Viewer shows dashboards and paginated reports in separate tabs, each opening its own default.
+- **Adding a module.** Add a `REPORT_MODULES` entry with its variables, then a tab that renders `ModuleReportContent` ([components/report/module-report-viewer.tsx](components/report/module-report-viewer.tsx)) with those params, and its `ReportPicker` in the page header like the Sales Quotation view. The viewer checks the report declares them before it runs.
+- **Who sees what.** `RoleReport` links roles to reports, set on the role form. The super user sees all. `getViewableReports` applies both rules, so use it for anything a user opens.
+- **Data never goes to the adapter directly.** Stimulsoft posts to `POST /api/reports/data`. The route swaps the connection name `SAP` or `PORTAL` for the env string, adds `Database=<session dbCode>` for `SAP`, and forwards to `REPORT_ADAPTER_URL`. A report never holds a password, and the adapter must not be reachable from the internet. [docs/report-data-connections.md](docs/report-data-connections.md) walks through it with the code.
+- **Report authors.** Use `SAP` (MS SQL) or `PORTAL` (PostgreSQL) as a data source's connection string. Never name the database in SQL, write `FROM OQUT`, or the report always reads one company.
+- **Type.** `ReportType` is `DASHBOARD` or `PAGINATED`, picked from the Add menu (`/reports/add?type=dashboard`, lowercase in the URL) and fixed after. The designer offers only PostgreSQL and MS SQL data sources.
 
 ## Settings
 

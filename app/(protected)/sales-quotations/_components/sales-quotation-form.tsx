@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useParams, useRouter, useSearchParams } from 'next/navigation'
 import { toast } from 'sonner'
+import { format } from 'date-fns'
 import { useAction } from 'next-safe-action/hooks'
 import { FormProvider, useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -10,7 +11,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { BpDefaults, QuotationOwner, getBpDefaultsClient, upsertSalesQuotation } from '@/actions/sales-quotation'
 import { PageMetadata } from '@/types/common'
 import { SapDocType, SapQuotation } from '@/types/sap'
-import { type SalesQuotationForm as SalesQuotationFormValues, salesQuotationFormSchema } from '@/schema/sales-quotation'
+import { type QuotationRow, type SalesQuotationForm as SalesQuotationFormValues, salesQuotationFormSchema } from '@/schema/sales-quotation'
 import { ALL_CURRENCIES, NO_SALES_EMPLOYEE_CODE } from '@/constants/business-partner'
 import {
   CURRENCY_TYPE_OPTIONS,
@@ -20,12 +21,19 @@ import {
   toCurrencyType,
   toQuotationStatus
 } from '@/constants/sales-quotation'
-import { useSalesQuotationLookups } from '@/hooks/safe-actions/sales-quotation'
+import { useCurrencyRates, useSalesQuotationLookups } from '@/hooks/safe-actions/sales-quotation'
 import { useSubmitGuard } from '@/hooks/use-submit-guard'
 import { useSubmitIntent } from '@/hooks/use-submit-intent'
 import { useConfirmAction } from '@/hooks/use-confirm-action'
 import { withCurrentOption } from '@/lib/form'
-import { formatBillToAddress, getDefaultSalesQuotationValues, newLineRow, toSalesQuotationFormValues } from '@/lib/sales-quotation'
+import {
+  computeQuotationTotals,
+  formatBillToAddress,
+  getDefaultSalesQuotationValues,
+  getVatRate,
+  newLineRow,
+  toSalesQuotationFormValues
+} from '@/lib/sales-quotation'
 import { delay } from '@/lib/utils'
 import { logger } from '@/lib/logger'
 import Header from '@/components/header'
@@ -57,6 +65,8 @@ import { QuotationBpPickerModal } from './picker-modals'
 import QuotationLinesTable from './quotation-lines-table'
 import QuotationTotals from './quotation-totals'
 import QuotationStatusBadge from './quotation-status-badge'
+import BpStatusBadge from './bp-status-badge'
+import { getBpStatus } from '@/lib/business-partner'
 
 type SalesQuotationFormProps = {
   pageMetaData: PageMetadata
@@ -104,6 +114,8 @@ export default function SalesQuotationForm({
 
   const currencyType = useWatch({ control: form.control, name: 'CurrencyType' })
 
+  const [docDate, discountPercent] = useWatch({ control: form.control, name: ['DocDate', 'DiscountPercent'] })
+
   const upsertSalesQuotationAction = useAction(upsertSalesQuotation)
   const bpDefaultsAction = useAction(getBpDefaultsClient)
 
@@ -137,8 +149,16 @@ export default function SalesQuotationForm({
   const { localCurrency, systemCurrency } = lookups.data
   const displayCurrency = docCurrency || localCurrency
 
+  //* the quotation's currency and each line's own, at sap's rates on the posting date
+  const lineCurrencies = (rows ?? []).flatMap((row) => (row.kind === 'line' && row.Currency ? [row.Currency] : []))
+  const currencyRates = useCurrencyRates([displayCurrency ?? '', ...lineCurrencies], docDate ?? null)
+
   //* a bp on all currencies, or with none set, picks the code by hand like the sap client
   const isAnyBpCurrency = !bp?.Currency || bp.Currency === ALL_CURRENCIES.Code
+
+  //* the bp's sap status on the posting date
+  const bpDay = format(docDate ?? new Date(), 'yyyy-MM-dd')
+  const bpStatus = bp ? getBpStatus(bp.status, bpDay) : null
 
   const status = salesQuotation ? toQuotationStatus(salesQuotation) : 'Open'
 
@@ -194,6 +214,24 @@ export default function SalesQuotationForm({
   )
 
   const docTypeOptions = useMemo(() => DOC_TYPE_OPTIONS.map((o) => ({ ...o })), [])
+
+  const vatRates = useMemo(
+    () => new Map(lookups.data.vatGroups.map((group) => [group.Code, getVatRate(group, docDate ?? new Date())])),
+    [lookups.data.vatGroups, docDate]
+  )
+
+  //* one preview for the lines table and the totals, each line in the quotation's currency
+  const totals = useMemo(
+    () =>
+      //* the watched rows are the form's input shape, the schema coerces them on save
+      computeQuotationTotals((rows ?? []) as QuotationRow[], docType, Number(discountPercent), vatRates, {
+        docCurrency: displayCurrency ?? '',
+        rates: currencyRates.rates
+      }),
+    [rows, docType, discountPercent, vatRates, displayCurrency, currencyRates.rates]
+  )
+  //! sap needs a rate for the quotation's own currency too, even when no line is converted
+  const missingRates = currencyRates.isLoading ? [] : [...new Set([...currencyRates.missing, ...totals.missingCurrencies])].toSorted()
 
   const handleSelectOwner = (employee: EmployeeRow) => {
     form.setValue('DocumentsOwner', employee.EmployeeID, { shouldDirty: true })
@@ -283,6 +321,17 @@ export default function SalesQuotationForm({
 
   const handleSubmit = guardSubmit(async (formValues: SalesQuotationFormValues) => {
     const submitIntent = consumeIntent()
+
+    //! sap refuses a line it cannot convert, so say which rate is missing before sending
+    if (currencyRates.isLoading && lineCurrencies.some((code) => code !== displayCurrency)) {
+      toast.error('Exchange rates are still loading. Please try again in a moment.')
+      return
+    }
+
+    if (missingRates.length > 0) {
+      toast.error(`Update the exchange rate for ${missingRates.join(', ')} on ${format(docDate ?? new Date(), 'yyyy-MM-dd')} in SAP.`) // prettier-ignore
+      return
+    }
 
     try {
       const response = await upsertSalesQuotationAction.executeAsync(formValues)
@@ -431,13 +480,22 @@ export default function SalesQuotationForm({
                     label='Business Partner'
                     placeholder='Click to pick a business partner'
                     isRequired
-                    description={isCreate ? undefined : 'The business partner cannot change once created'}
+                    isWithAddon
+                    description={
+                      [isCreate ? null : 'The business partner cannot change once created', bpStatus?.detail, bpStatus?.remarks]
+                        .filter(Boolean)
+                        .join('. ') || undefined
+                    }
                     extendedProps={{
-                      inputProps: {
+                      inputGroupInputProps: {
                         readOnly: true,
                         disabled: !isCreate,
                         className: 'cursor-pointer',
                         onClick: () => isCreate && setIsBpPickerOpen(true)
+                      },
+                      inputGroupAddonProps: {
+                        align: 'inline-end',
+                        children: bpStatus ? <BpStatusBadge status={bpStatus} /> : null
                       }
                     }}
                   />
@@ -618,8 +676,38 @@ export default function SalesQuotationForm({
                   />
                 </Column>
 
-                <Column md={12} lg={6}>
+                <Column md={12} lg={9}>
                   <ReadOnlyField title='Address' value={<span className='py-2 whitespace-pre-line'>{form.watch('Address') || ' '}</span>} />
+                </Column>
+
+                {/* //* terms and conditions */}
+                <Column>
+                  <Separator className='mt-3 mb-4' />
+                  <ReadOnlyFieldHeader title='Terms and Conditions' description='Terms printed on the quotation' />
+                </Column>
+
+                <Column>
+                  <TextareaField control={form.control} name='U_TC_Payment' label='Payment' isAutoGrow />
+                </Column>
+
+                <Column>
+                  <TextareaField control={form.control} name='U_TC_Delivery' label='Delivery' isAutoGrow />
+                </Column>
+
+                <Column>
+                  <TextareaField control={form.control} name='U_TC_Validity' label='Validity' isAutoGrow />
+                </Column>
+
+                <Column>
+                  <TextareaField control={form.control} name='U_TC_ImplemService' label='Implementation' isAutoGrow />
+                </Column>
+
+                <Column>
+                  <TextareaField control={form.control} name='U_TC_Remarks' label='Remarks' isAutoGrow />
+                </Column>
+
+                <Column>
+                  <TextareaField control={form.control} name='U_TC_Assumptions' label='Assumptions' isAutoGrow />
                 </Column>
 
                 {/* //* contents */}
@@ -648,14 +736,23 @@ export default function SalesQuotationForm({
                 <Column className='min-w-0'>
                   <QuotationLinesTable
                     docType={docType}
-                    priceList={bp?.PriceListNum ?? null}
+                    cardCode={cardCode}
+                    docDate={docDate ?? null}
+                    docCurrency={displayCurrency ?? ''}
+                    lineTotals={totals.lineTotals}
                     vatGroups={lookups.data.vatGroups}
                     isLookupsLoading={!lookups.isLoaded}
                   />
                 </Column>
 
                 <Column className='flex justify-end'>
-                  <QuotationTotals vatGroups={lookups.data.vatGroups} currency={displayCurrency} />
+                  <QuotationTotals
+                    totals={totals}
+                    currency={displayCurrency}
+                    docDate={docDate ?? null}
+                    isRatesLoading={currencyRates.isLoading}
+                    missingCurrencies={missingRates}
+                  />
                 </Column>
               </Row>
             </FieldGroup>
@@ -667,6 +764,7 @@ export default function SalesQuotationForm({
           selectedCode={cardCode || null}
           onSelect={handleSelectBp}
           onClose={() => setIsBpPickerOpen(false)}
+          day={bpDay}
         />
 
         {isAdmin && (

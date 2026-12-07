@@ -25,9 +25,12 @@ import { useState } from 'react'
 type UseDataTableProps<TData> = Omit<TableOptions<TData>, 'getCoreRowModel'> & { initialState?: Partial<TableState> }
 
 export function useDataTableClient<TData>(props: UseDataTableProps<TData>) {
-  const { initialState = {}, ...rest } = props
+  const { initialState = {}, state: controlledState, onRowSelectionChange, ...rest } = props
 
-  const [rowSelection, setRowSelection] = useState<RowSelectionState>(initialState.rowSelection ?? {})
+  const [localRowSelection, setLocalRowSelection] = useState<RowSelectionState>(initialState.rowSelection ?? {})
+
+  //* a caller passing state.rowSelection owns the ticks, e.g. a form field
+  const rowSelection = controlledState?.rowSelection ?? localRowSelection
   const [sorting, setSorting] = useState<SortingState>(initialState.sorting ?? [])
   const [pagination, setPagination] = useState<PaginationState>(initialState.pagination ?? { pageIndex: DEFAULT_PAGINATION_PAGE_INDEX, pageSize: DEFAULT_PAGINATION_PAGE_SIZE }) // prettier-ignore
 
@@ -47,7 +50,7 @@ export function useDataTableClient<TData>(props: UseDataTableProps<TData>) {
       columnPinning,
       globalFilter
     },
-    onRowSelectionChange: setRowSelection,
+    onRowSelectionChange: onRowSelectionChange ?? setLocalRowSelection,
     onColumnFiltersChange: setColumnFilters,
     onColumnVisibilityChange: setColumnVisibility,
     onColumnPinningChange: setColumnPinning,

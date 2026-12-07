@@ -5,7 +5,7 @@ import { THEME_PRESET_KEYS } from '@/constants/theme-presets'
 import {
   SETTING_KEYS,
   SETTING_MAX_SIGNIN_ATTEMPTS,
-  SETTING_MAX_SIGNIN_FEATURES,
+  SETTING_MAX_SIGNIN_KEY_POINTS,
   SETTING_MAX_SIGNIN_OFFICES,
   SETTING_MIN_SIGNIN_ATTEMPTS
 } from '@/constants/setting'
@@ -34,7 +34,7 @@ export const signinSettingFormSchema = z.object({
   title: z.string().trim().min(1, { message: 'Title is required' }),
   titleHighlight: optionalString,
   description: optionalString,
-  features: z.array(labelItem).max(SETTING_MAX_SIGNIN_FEATURES, { message: `At most ${SETTING_MAX_SIGNIN_FEATURES} features` }),
+  keyPoints: z.array(labelItem).max(SETTING_MAX_SIGNIN_KEY_POINTS, { message: `At most ${SETTING_MAX_SIGNIN_KEY_POINTS} key points` }),
   offices: z.array(labelItem).max(SETTING_MAX_SIGNIN_OFFICES, { message: `At most ${SETTING_MAX_SIGNIN_OFFICES} offices` }),
   tagLine: optionalString
 })

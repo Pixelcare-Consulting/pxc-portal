@@ -17,7 +17,7 @@ const LOGO_DOTS = [
   'bg-signin-accent-muted'
 ]
 
-const FEATURE_DOT_COLORS = ['bg-signin-accent', 'bg-primary-light', 'bg-signin-accent-muted']
+const KEY_POINT_DOT_COLORS = ['bg-signin-accent', 'bg-primary-light', 'bg-signin-accent-muted']
 
 export default async function SigninPage() {
   //* per request, a saved setting shows on the next load
@@ -78,15 +78,15 @@ export default async function SigninPage() {
             <p className='text-signin-panel-foreground/75 mt-5 max-w-120 text-base leading-[1.65] xl:text-lg'>{signin.description}</p>
           )}
 
-          {signin.features.length > 0 && (
+          {signin.keyPoints.length > 0 && (
             <ul className='mt-7 flex max-w-xl flex-wrap gap-2.5'>
-              {signin.features.map((feature, i) => (
+              {signin.keyPoints.map((keyPoint, i) => (
                 <li
-                  key={`${feature.label}-${i}`}
+                  key={`${keyPoint.label}-${i}`}
                   className='border-signin-panel-foreground/15 bg-signin-panel-foreground/7 flex items-center gap-2 rounded-full border px-3.5 py-2 text-sm font-medium backdrop-blur-sm'
                 >
-                  <span className={cn('size-2 rounded-full', FEATURE_DOT_COLORS[i % FEATURE_DOT_COLORS.length])} />
-                  {feature.label}
+                  <span className={cn('size-2 rounded-full', KEY_POINT_DOT_COLORS[i % KEY_POINT_DOT_COLORS.length])} />
+                  {keyPoint.label}
                 </li>
               ))}
             </ul>

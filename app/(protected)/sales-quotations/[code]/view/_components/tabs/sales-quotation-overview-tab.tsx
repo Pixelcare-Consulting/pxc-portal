@@ -35,7 +35,10 @@ export default function SalesQuotationOverviewTab({
   const companyCurrencies = { localCurrency: lookups?.localCurrency ?? null, systemCurrency: lookups?.systemCurrency ?? null }
 
   const date = (value?: string | null) => formatDate(value, 'MMM d, yyyy')
-  const multiline = (value?: string | null) => <span className='py-2 whitespace-pre-line'>{value ?? ''}</span>
+  //! sap saves line breaks as a bare \r, which css doesn't break on
+  const multiline = (value?: string | null) => (
+    <span className='w-full py-2 wrap-break-word whitespace-pre-wrap'>{value?.replace(/\r\n?/g, '\n') ?? ''}</span>
+  )
 
   return (
     <ContentWrapper className='h-full'>
@@ -131,8 +134,38 @@ export default function SalesQuotationOverviewTab({
             <ReadOnlyField title='Bill To' value={quotation.PayToCode ?? ''} />
           </Column>
 
-          <Column md={12} lg={6}>
+          <Column md={12} lg={9}>
             <ReadOnlyField title='Address' value={multiline(quotation.Address)} />
+          </Column>
+
+          {/* //* terms and conditions */}
+          <Column>
+            <Separator className='mt-3 mb-4' />
+            <ReadOnlyFieldHeader title='Terms and Conditions' description='Terms printed on the quotation' />
+          </Column>
+
+          <Column>
+            <ReadOnlyField title='Payment' value={multiline(quotation.U_TC_Payment)} />
+          </Column>
+
+          <Column>
+            <ReadOnlyField title='Delivery' value={multiline(quotation.U_TC_Delivery)} />
+          </Column>
+
+          <Column>
+            <ReadOnlyField title='Validity' value={multiline(quotation.U_TC_Validity)} />
+          </Column>
+
+          <Column>
+            <ReadOnlyField title='Implementation' value={multiline(quotation.U_TC_ImplemService)} />
+          </Column>
+
+          <Column>
+            <ReadOnlyField title='Remarks' value={multiline(quotation.U_TC_Remarks)} />
+          </Column>
+
+          <Column>
+            <ReadOnlyField title='Assumptions' value={multiline(quotation.U_TC_Assumptions)} />
           </Column>
 
           {/* //* record meta data */}

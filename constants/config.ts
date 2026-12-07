@@ -13,7 +13,7 @@ export const APP_CONFIG = {
     title: 'Built for the people',
     titleHighlight: 'behind the projects.',
     description: "Pixelcare's internal workspace. The tools and records the team needs to keep daily work moving, all in one place.",
-    features: ['Lead Management', 'Quotations', 'Reports', 'User Management', 'Role-Based Access', 'Multi-Tenant Access'],
+    keyPoints: ['Lead Management', 'Quotations', 'Reports', 'User Management', 'Role-Based Access', 'Multi-Tenant Access'],
     offices: ['Singapore', 'Malaysia', 'Philippines'],
     tagLine: 'WE DEVELOP, WE CARE'
   }
@@ -101,6 +101,22 @@ export const MENU_GROUPS: MenuGroup[] = [
         icon: Icons.recieptText,
         items: [],
         subjects: PERMISSIONS_CODES.SALES_QUOTATIONS,
+        actions: [PERMISSIONS_ALLOWED_ACTIONS.VIEW]
+      },
+      {
+        title: 'Report Viewer',
+        url: '/report-viewer',
+        icon: Icons.reportViewer,
+        items: [],
+        subjects: PERMISSIONS_CODES.REPORT_VIEWER,
+        actions: [PERMISSIONS_ALLOWED_ACTIONS.VIEW]
+      },
+      {
+        title: 'Reports',
+        url: '/reports',
+        icon: Icons.report,
+        items: [],
+        subjects: PERMISSIONS_CODES.REPORTS,
         actions: [PERMISSIONS_ALLOWED_ACTIONS.VIEW]
       },
       {

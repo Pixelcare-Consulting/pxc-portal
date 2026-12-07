@@ -20,7 +20,9 @@ export const quotationLineRowSchema = z.object({
   DiscountPercent: z.coerce.number().min(0, 'Must be 0 to 100').max(100, 'Must be 0 to 100').catch(0),
   VatGroup: text(8),
   AccountCode: text(15),
-  LineTotal: amount
+  LineTotal: amount,
+  Currency: text(3), //* the unit price's currency, blank follows the quotation
+  isPriceTyped: z.boolean() //* typed or saved prices are never repriced
 })
 
 export const quotationTextRowSchema = z.object({
@@ -53,6 +55,13 @@ export const salesQuotationFormSchema = z
     PayToCode: text(50),
     Address: z.string(),
     DiscountPercent: z.coerce.number().min(0, 'Must be 0 to 100').max(100, 'Must be 0 to 100').catch(0),
+    //* terms and conditions udfs
+    U_TC_Payment: z.string().trim(),
+    U_TC_Delivery: z.string().trim(),
+    U_TC_Validity: z.string().trim(),
+    U_TC_ImplemService: z.string().trim(),
+    U_TC_Remarks: z.string().trim(),
+    U_TC_Assumptions: z.string().trim(),
     rows: z.array(quotationRowSchema)
   })
   .superRefine((form, ctx) => {
@@ -94,6 +103,18 @@ export const salesQuotationFormSchema = z
 
 export const salesQuotationDocEntrySchema = z.object({ docEntry: z.number().int().positive() })
 
+const sapDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be yyyy-MM-dd')
+
+//* no customer means no sap price, only the item's name and tax code
+export const itemDefaultsParamsSchema = z.object({
+  itemCode: z.string().trim().min(1),
+  cardCode: z.string().trim().nullish(),
+  quantity: z.number().positive().catch(1),
+  date: sapDate
+})
+
+export const currencyRatesParamsSchema = z.object({ currencies: z.array(z.string().trim().max(3)).max(20), date: sapDate })
+
 //* the lookups the list page already fetched, sent along so each table request skips them
 export const salesQuotationTableLookupsSchema = z.object({
   salesPersons: z.array(z.object({ SalesEmployeeCode: z.number(), SalesEmployeeName: z.string() })),
@@ -109,5 +130,6 @@ export type QuotationLineRow = z.infer<typeof quotationLineRowSchema>
 export type QuotationTextRow = z.infer<typeof quotationTextRowSchema>
 export type QuotationRow = z.infer<typeof quotationRowSchema>
 export type SalesQuotationForm = z.infer<typeof salesQuotationFormSchema>
+export type ItemDefaultsParams = z.infer<typeof itemDefaultsParamsSchema>
 export type SalesQuotationTableLookups = z.infer<typeof salesQuotationTableLookupsSchema>
 export type SalesQuotationTableParams = z.infer<typeof salesQuotationTableParamsSchema>

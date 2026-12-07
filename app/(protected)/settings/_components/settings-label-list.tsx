@@ -11,14 +11,14 @@ import InputField from '@/components/forms/input-field'
 import SettingsSortableRow from './settings-sortable-row'
 
 type SettingsLabelListProps = {
-  name: 'features' | 'offices'
+  name: 'keyPoints' | 'offices'
   itemLabel: string
   max: number
   emptyText: string
   isDisabled: boolean
 }
 
-//* a sortable list of short labels, e.g. the sign-in features
+//* a sortable list of short labels, e.g. the sign-in key points
 export default function SettingsLabelList({ name, itemLabel, max, emptyText, isDisabled }: SettingsLabelListProps) {
   const form = useFormContext<SigninSettingForm>()
   const items = useFieldArray({ control: form.control, name })

@@ -23,6 +23,8 @@ export const PERMISSIONS_CODES = {
   OPPORTUNITIES: 'p-opportunities',
   LEAD_STAGE_UPDATES: 'p-lead-stage-updates',
   OPPORTUNITY_STAGE_UPDATES: 'p-opportunity-stage-updates',
+  REPORTS: 'p-reports',
+  REPORT_VIEWER: 'p-report-viewer',
   TEST: 'p-test'
 } as const
 
@@ -134,5 +136,23 @@ export const DEFAULT_PERMISSIONS: PermissionCreateManyInput[] = [
     parentCode: PERMISSIONS_CODES['OPPORTUNITIES'],
     isSystem: true,
     allowedActions: ['view', 'create', 'edit']
+  },
+  {
+    code: PERMISSIONS_CODES['REPORTS'],
+    name: 'Reports',
+    description: 'Designing and managing reports',
+    isParent: false,
+    parentCode: null,
+    isSystem: true,
+    allowedActions: ['view', 'create', 'edit', 'delete', 'restore', 'export']
+  },
+  {
+    code: PERMISSIONS_CODES['REPORT_VIEWER'],
+    name: 'Report Viewer',
+    description: 'Viewing the standalone reports',
+    isParent: false,
+    parentCode: null,
+    isSystem: true,
+    allowedActions: ['view']
   }
 ]
