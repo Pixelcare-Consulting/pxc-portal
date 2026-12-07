@@ -1,34 +1,38 @@
 'use client'
 
-import { useMemo } from 'react'
-import { useFormContext, useWatch } from 'react-hook-form'
+import { format } from 'date-fns'
+import { useFormContext } from 'react-hook-form'
 
 import { SalesQuotationForm } from '@/schema/sales-quotation'
-import { SapVatGroup } from '@/types/sap'
-import { computeQuotationTotals, formatAmount, getVatRate } from '@/lib/sales-quotation'
+import { computeQuotationTotals, formatAmount } from '@/lib/sales-quotation'
 import InputField from '@/components/forms/input-field'
 import { Separator } from '@/components/ui/separator'
 
-type QuotationTotalsProps = { vatGroups: SapVatGroup[]; currency: string | null }
+type QuotationTotalsProps = {
+  totals: ReturnType<typeof computeQuotationTotals>
+  currency: string | null
+  docDate: Date | null
+  isRatesLoading: boolean
+  missingCurrencies: string[] //* the quotation's and the lines' currencies sap has no rate for
+}
 
 //* worked out in the browser as you type, sap's own figures win once saved
-export default function QuotationTotals({ vatGroups, currency }: QuotationTotalsProps) {
+export default function QuotationTotals({ totals, currency, docDate, isRatesLoading, missingCurrencies }: QuotationTotalsProps) {
   const form = useFormContext<SalesQuotationForm>()
 
-  const [rows, docType, discountPercent, docDate] = useWatch({
-    control: form.control,
-    name: ['rows', 'DocType', 'DiscountPercent', 'DocDate']
-  })
-
-  const rates = useMemo(
-    () => new Map(vatGroups.map((group) => [group.Code, getVatRate(group, docDate ?? new Date())])),
-    [vatGroups, docDate]
-  )
-
-  const totals = computeQuotationTotals(rows ?? [], docType, Number(discountPercent), rates)
+  const missing = missingCurrencies
 
   return (
     <div className='bg-primary text-primary-foreground flex w-full flex-col gap-1 rounded-md p-4 text-sm shadow-sm lg:w-96'>
+      {/* //* a line left out of the totals for want of a rate must not pass for a real total */}
+      {!isRatesLoading && missing.length > 0 && (
+        <div className='bg-destructive text-destructive-foreground mb-2 flex flex-col gap-2 rounded px-3 py-2 text-xs'>
+          <span>
+            No exchange rate for {missing.join(', ')} on {format(docDate ?? new Date(), 'yyyy-MM-dd')}. Update it in SAP.
+          </span>
+        </div>
+      )}
+
       <div className='flex items-center justify-between py-1'>
         <span className='text-primary-foreground/80'>Total Before Discount</span>
         <span className='tabular-nums'>{formatAmount(totals.beforeDiscount, currency)}</span>

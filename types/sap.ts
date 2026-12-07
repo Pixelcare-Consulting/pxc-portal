@@ -80,6 +80,13 @@ export type SapBusinessPartner = {
   PriceListNum?: number | null
   Valid?: SapYesNo
   Frozen?: SapYesNo
+  //* sap's advanced status, the dates and remarks of each flag
+  ValidFrom?: string | null
+  ValidTo?: string | null
+  ValidRemarks?: string | null
+  FrozenFrom?: string | null
+  FrozenTo?: string | null
+  FrozenRemarks?: string | null
   Series?: number
   CreateDate?: string | null
   CreateTime?: string | null
@@ -132,6 +139,12 @@ export type SapItem = {
 
 export type SapItemPrice = { PriceList: number; Price: number | null; Currency: string | null }
 
+//* Date is 'yyyy-MM-dd', quantity drives volume discounts
+export type SapItemPriceParams = { ItemPriceParams: { CardCode: string; ItemCode: string; UoMQuantity: number; Date: string } }
+
+//* Currency is '' when sap has no price, Discount is a percent
+export type SapItemPriceResult = { Price: number; Currency: string; Discount: number }
+
 export type SapItemBody = Partial<Omit<SapItem, 'ItemPrices'>>
 
 export type SapItemGroup = { Number: number; GroupName: string }
@@ -165,7 +178,10 @@ export type SapDocumentLine = {
   DiscountPercent?: number
   VatGroup?: string | null
   AccountCode?: string | null
-  LineTotal?: number
+  Currency?: string | null //* the unit price's currency
+  Rate?: number //* the line currency's rate on the document date
+  LineTotal?: number //* local currency
+  RowTotalFC?: number //* document currency, 0 on a local currency document
 }
 
 //* a text row sits after the line at AfterLineNumber, -1 puts it first
@@ -198,9 +214,21 @@ export type SapQuotation = {
   PayToCode: string | null
   Address: string | null
   DiscountPercent: number
+  //* terms and conditions udfs
+  U_TC_Payment?: string | null
+  U_TC_Delivery?: string | null
+  U_TC_Validity?: string | null
+  U_TC_ImplemService?: string | null
+  U_TC_Remarks?: string | null
+  U_TC_Assumptions?: string | null
+  //! these three are local currency, the Fc ones hold a foreign document's own amounts
   TotalDiscount: number
   VatSum: number
   DocTotal: number
+  DocRate: number //* 1 on a local currency document
+  TotalDiscountFC: number
+  VatSumFc: number
+  DocTotalFc: number
   DocumentLines: SapDocumentLine[]
   DocumentSpecialLines: SapDocumentSpecialLine[]
   CreationDate?: string | null
@@ -220,6 +248,10 @@ export type SapQuotationBody = Partial<
     | 'TotalDiscount'
     | 'VatSum'
     | 'DocTotal'
+    | 'DocRate'
+    | 'TotalDiscountFC'
+    | 'VatSumFc'
+    | 'DocTotalFc'
     | 'CreationDate'
     | 'DocTime'
     | 'UpdateDate'

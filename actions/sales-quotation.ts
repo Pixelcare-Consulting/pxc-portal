@@ -1,6 +1,7 @@
 'use server'
 
 import { z } from 'zod'
+import { format } from 'date-fns'
 
 import db from '@/lib/db'
 import { action, authenticationMiddleware, tenantMiddleware } from '@/lib/safe-action'
@@ -10,9 +11,14 @@ import { sapString } from '@/lib/sap/endpoints'
 import { buildSapFilter, buildSapTableQuery, SapTableConfig } from '@/lib/sap/odata'
 import { toSapFailure, withoutNulls } from '@/lib/sap/utils'
 import { toSalesQuotationBody } from '@/lib/sales-quotation'
+import { BpStatusFields, getBpStatus } from '@/lib/business-partner'
 import { DataTableParams, dataTableParamsSchema } from '@/schema/data-table'
 import {
+  ItemDefaultsParams,
+  SalesQuotationForm,
   SalesQuotationTableParams,
+  currencyRatesParamsSchema,
+  itemDefaultsParamsSchema,
   quotationBpPickerParamsSchema,
   itemPickerParamsSchema,
   salesQuotationDocEntrySchema,
@@ -28,6 +34,7 @@ import {
   SapBusinessPartner,
   SapContactEmployee,
   SapCurrency,
+  SapDocumentLine,
   SapGLAccount,
   SapItem,
   SapQuotation,
@@ -37,10 +44,14 @@ import {
 
 //* only the columns the list shows
 const QUOTATION_LIST_SELECT =
-  'DocEntry,DocNum,Series,CardCode,CardName,DocDate,DocDueDate,DocumentStatus,Cancelled,SalesPersonCode,DocCurrency,DocTotal'
+  'DocEntry,DocNum,Series,CardCode,CardName,DocDate,DocDueDate,DocumentStatus,Cancelled,SalesPersonCode,DocCurrency,DocRate,DocTotal,DocTotalFc'
 
 //* sap leads can be quoted too, they convert to customers later
-const QUOTATION_BP_BASE_FILTER = "(CardType eq 'cCustomer' or CardType eq 'cLid') and Valid eq 'tYES' and Frozen eq 'tNO'"
+//* inactive ones are listed with their status but cannot be picked, sap would save the quotation as a draft
+const QUOTATION_BP_BASE_FILTER = "(CardType eq 'cCustomer' or CardType eq 'cLid')"
+
+//* the flags, dates and remarks behind sap's active, inactive and advanced status
+const BP_STATUS_SELECT = 'Valid,Frozen,ValidFrom,ValidTo,ValidRemarks,FrozenFrom,FrozenTo,FrozenRemarks'
 const SALES_ITEM_BASE_FILTER = "SalesItem eq 'tYES' and Valid eq 'tYES' and Frozen eq 'tNO'"
 
 //* active account means postable in sap, title accounts are tNO, frozen ones are inactive
@@ -59,10 +70,12 @@ export type SalesQuotationRow = Pick<
   | 'Cancelled'
   | 'SalesPersonCode'
   | 'DocCurrency'
+  | 'DocRate'
   | 'DocTotal'
+  | 'DocTotalFc'
 > & { DocNo: string; SalesEmployeeName: string | null }
 
-export type QuotationBpPickerRow = Pick<SapBusinessPartner, 'CardCode' | 'CardName' | 'CardType' | 'Currency'>
+export type QuotationBpPickerRow = Pick<SapBusinessPartner, 'CardCode' | 'CardName' | 'CardType' | 'Currency'> & BpStatusFields
 export type ItemPickerRow = Pick<SapItem, 'ItemCode' | 'ItemName'>
 
 export type SalesQuotationLookups = {
@@ -84,6 +97,7 @@ export type BpDefaults = {
   PriceListNum: number | null
   contacts: SapContactEmployee[]
   billTo: SapBPAddress[]
+  status: BpStatusFields
 }
 
 export type QuotationOwner = { EmployeeID: number | null; name: string }
@@ -366,7 +380,7 @@ export async function getDataTableQuotationBpsSvr(dbCode: string, params: DataTa
     const $filter = query.$filter ? `${QUOTATION_BP_BASE_FILTER} and (${query.$filter})` : QUOTATION_BP_BASE_FILTER
 
     const [list, count] = await Promise.all([
-      sapFetch(dbCode, 'bp.list', { query: { ...query, $filter, $select: 'CardCode,CardName,CardType,Currency', $orderby: query.$orderby ?? 'CardCode', $top, $skip } }), // prettier-ignore
+      sapFetch(dbCode, 'bp.list', { query: { ...query, $filter, $select: `CardCode,CardName,CardType,Currency,${BP_STATUS_SELECT}`, $orderby: query.$orderby ?? 'CardCode', $top, $skip } }), // prettier-ignore
       sapFetch(dbCode, 'bp.count', { query: { $filter } })
     ])
 
@@ -436,7 +450,9 @@ export async function getBpDefaults(dbCode: string | null, cardCode?: string | n
 
   const result = await sapFetch(dbCode, 'bp.get', {
     params: { cardCode },
-    query: { $select: 'CardCode,CardName,Currency,SalesPersonCode,ContactPerson,BilltoDefault,PriceListNum,BPAddresses,ContactEmployees' }
+    query: {
+      $select: `CardCode,CardName,Currency,SalesPersonCode,ContactPerson,BilltoDefault,PriceListNum,BPAddresses,ContactEmployees,${BP_STATUS_SELECT}`
+    }
   })
 
   if (!result.ok) {
@@ -455,7 +471,17 @@ export async function getBpDefaults(dbCode: string | null, cardCode?: string | n
     BilltoDefault: bp.BilltoDefault ?? null,
     PriceListNum: bp.PriceListNum ?? null,
     contacts: bp.ContactEmployees ?? [],
-    billTo: (bp.BPAddresses ?? []).filter((address) => address.AddressType === 'bo_BillTo')
+    billTo: (bp.BPAddresses ?? []).filter((address) => address.AddressType === 'bo_BillTo'),
+    status: {
+      Valid: bp.Valid,
+      Frozen: bp.Frozen,
+      ValidFrom: bp.ValidFrom ?? null,
+      ValidTo: bp.ValidTo ?? null,
+      ValidRemarks: bp.ValidRemarks ?? null,
+      FrozenFrom: bp.FrozenFrom ?? null,
+      FrozenTo: bp.FrozenTo ?? null,
+      FrozenRemarks: bp.FrozenRemarks ?? null
+    }
   }
 }
 
@@ -466,33 +492,101 @@ export const getBpDefaultsClient = action
   .action(async ({ ctx, parsedInput }) => getBpDefaults(ctx.dbCode, parsedInput.cardCode))
 
 //* name, tax code and the price from the bp's price list, else list 1
-export async function getItemDefaults(dbCode: string, itemCode: string, priceList?: number | null) {
-  const result = await sapFetch(dbCode, 'items.get', {
-    params: { itemCode },
-    query: { $select: 'ItemCode,ItemName,SalesVATGroup,ItemPrices' }
-  })
+//* name and tax code from the item, price from sap's own pricing for the customer, quantity and date
+export async function getItemDefaults(dbCode: string, input: ItemDefaultsParams) {
+  const { itemCode, cardCode, quantity, date } = input
 
-  if (!result.ok) {
-    logger.error({ itemCode, code: result.code, status: result.status }, `[GET_ITEM_DEFAULTS_ERROR]: ${result.message}`)
+  const [item, price] = await Promise.all([
+    sapFetch(dbCode, 'items.get', { params: { itemCode }, query: { $select: 'ItemCode,ItemName,SalesVATGroup' } }),
+    cardCode
+      ? sapFetch(dbCode, 'items.price', {
+          body: { ItemPriceParams: { CardCode: cardCode, ItemCode: itemCode, UoMQuantity: quantity, Date: date } }
+        })
+      : null
+  ])
+
+  if (!item.ok) {
+    logger.error({ itemCode, code: item.code, status: item.status }, `[GET_ITEM_DEFAULTS_ERROR]: ${item.message}`)
     return null
   }
 
-  const prices = result.data.ItemPrices ?? []
-  const price = prices.find((p) => p.PriceList === priceList) ?? prices.find((p) => p.PriceList === 1)
+  //* a failed price still fills in the item, the user types the price
+  if (price && !price.ok) {
+    logger.error({ itemCode, cardCode, code: price.code, status: price.status }, `[GET_ITEM_PRICE_ERROR]: ${price.message}`)
+  }
+
+  const priced = price?.ok ? price.data : null
 
   return {
-    ItemCode: result.data.ItemCode,
-    ItemName: result.data.ItemName,
-    SalesVATGroup: result.data.SalesVATGroup ?? null,
-    UnitPrice: price?.Price ?? 0
+    ItemCode: item.data.ItemCode,
+    ItemName: item.data.ItemName,
+    SalesVATGroup: item.data.SalesVATGroup ?? null,
+    UnitPrice: priced?.Price ?? 0,
+    Currency: priced?.Currency || null, //* blank means sap has no price
+    DiscountPercent: priced?.Discount ?? 0
   }
 }
 
 export const getItemDefaultsClient = action
   .use(authenticationMiddleware)
   .use(tenantMiddleware)
-  .inputSchema(z.object({ itemCode: z.string().trim().min(1), priceList: z.number().int().nullish() }))
-  .action(async ({ ctx, parsedInput }) => getItemDefaults(ctx.dbCode, parsedInput.itemCode, parsedInput.priceList))
+  .inputSchema(itemDefaultsParamsSchema)
+  .action(async ({ ctx, parsedInput }) => getItemDefaults(ctx.dbCode, parsedInput))
+
+//* local currency per one unit on the date, local is always 1, a code sap has no rate for goes to missing
+export async function getCurrencyRates(dbCode: string, currencies: string[], date: string) {
+  const { localCurrency } = await getCompanyCurrencies(dbCode)
+  const codes = [...new Set(currencies.map((code) => code.trim()).filter(Boolean))]
+
+  const rates: Record<string, number> = {}
+  const missing: string[] = []
+
+  await Promise.all(
+    codes.map(async (code) => {
+      if (code === localCurrency) {
+        rates[code] = 1
+        return
+      }
+
+      const result = await sapFetch(dbCode, 'currency.rate', { body: { Currency: code, Date: date } })
+
+      if (result.ok && Number(result.data) > 0) rates[code] = Number(result.data)
+      else missing.push(code)
+    })
+  )
+
+  return { date, rates, missing: missing.toSorted() }
+}
+
+export const getCurrencyRatesClient = action
+  .use(authenticationMiddleware)
+  .use(tenantMiddleware)
+  .inputSchema(currencyRatesParamsSchema)
+  .action(async ({ ctx, parsedInput }) => getCurrencyRates(ctx.dbCode, parsedInput.currencies, parsedInput.date))
+
+//* sap rejects an inactive tax code on a new or changed line, a saved line may keep its own
+async function checkInactiveVatGroups(dbCode: string, rows: SalesQuotationForm['rows'], savedLines: SapDocumentLine[]) {
+  const lines = rows.flatMap((row, i) => (row.kind === 'line' && row.VatGroup ? [{ row, no: i + 1 }] : []))
+  if (lines.length === 0) return null
+
+  const result = await sapFetch(dbCode, 'vatGroups.list', {
+    query: { $select: 'Code', $filter: "Category eq 'bovcOutputTax' and Inactive eq 'tYES'" }
+  })
+
+  if (!result.ok) {
+    logger.error({ code: result.code, status: result.status }, `[CHECK_INACTIVE_VAT_GROUPS_ERROR]: ${result.message}`)
+    return null //* sap still rejects one on save
+  }
+
+  const inactive = new Set(result.data.value.map((v) => v.Code))
+  const saved = new Map(savedLines.map((line) => [line.LineNum, line.VatGroup]))
+
+  const bad = lines.filter(({ row }) => inactive.has(row.VatGroup) && (row.LineNum === null || saved.get(row.LineNum) !== row.VatGroup))
+  if (bad.length === 0) return null
+
+  const codes = [...new Set(bad.map(({ row }) => row.VatGroup))].join(', ')
+  return `Tax code ${codes} is inactive in SAP. Pick another tax code on row ${bad.map(({ no }) => no).join(', ')}.`
+}
 
 export const upsertSalesQuotation = action
   .use(authenticationMiddleware)
@@ -515,15 +609,21 @@ export const upsertSalesQuotation = action
       const form =
         isAdmin || !isCreate ? parsedInput : { ...parsedInput, DocumentsOwner: (await getCurrentOwner(dbCode, ctx.userCode)).EmployeeID }
 
-      const body = toSalesQuotationBody(form, isCreate, isAdmin || isCreate)
+      //* only a service line's amount depends on it, an item line sends its price in the document currency
+      const isCurrencyNeeded = form.DocType === 'dDocument_Service' && !!form.DocCurrency
+      const { localCurrency } = isCurrencyNeeded ? await getCompanyCurrencies(dbCode) : { localCurrency: null }
+
+      if (isCurrencyNeeded && !localCurrency) {
+        return { status: 502, error: true, message: 'Could not read the company currency from SAP. Please try again.', action: actionTag }
+      }
+
+      const body = toSalesQuotationBody(form, isCreate, isAdmin || isCreate, localCurrency)
 
       //* update sales quotation
       if (!isCreate) {
         const docEntry = parsedInput.DocEntry as number
-        const existing = await sapFetch(dbCode, 'quotations.get', {
-          params: { docEntry },
-          query: { $select: 'DocEntry,DocumentStatus,Cancelled' }
-        })
+        //! no $select, its lines are needed for the tax code check
+        const existing = await sapFetch(dbCode, 'quotations.get', { params: { docEntry } })
 
         if (!existing.ok) return toSapFailure(existing, actionTag)
 
@@ -531,12 +631,29 @@ export const upsertSalesQuotation = action
           return { status: 400, error: true, message: 'Only open quotations can be edited.', action: actionTag }
         }
 
+        const vatMessage = await checkInactiveVatGroups(dbCode, form.rows, existing.data.DocumentLines ?? [])
+        if (vatMessage) return { status: 400, error: true, message: vatMessage, action: actionTag }
+
         const result = await sapFetch(dbCode, 'quotations.update', { params: { docEntry }, body })
 
         if (!result.ok) return toSapFailure(result, actionTag)
 
         return { status: 200, error: false, message: 'Sales quotation updated successfully!', data: { salesQuotation: { DocEntry: docEntry } }, action: actionTag } // prettier-ignore
       }
+
+      //! sap saves a quotation for an inactive bp as a draft, so a new one needs an active bp
+      const bpResult = await sapFetch(dbCode, 'bp.get', {
+        params: { cardCode: form.CardCode },
+        query: { $select: `CardCode,${BP_STATUS_SELECT}` }
+      })
+      if (!bpResult.ok) return toSapFailure(bpResult, actionTag)
+
+      if (!getBpStatus(bpResult.data, format(form.DocDate, 'yyyy-MM-dd')).isActive) {
+        return { status: 400, error: true, message: `Business partner ${form.CardCode} is inactive in SAP on the posting date. Pick an active one.`, action: actionTag } // prettier-ignore
+      }
+
+      const vatMessage = await checkInactiveVatGroups(dbCode, form.rows, [])
+      if (vatMessage) return { status: 400, error: true, message: vatMessage, action: actionTag }
 
       //* sap numbers it from the default quotation series
       const series = await sapFetch(dbCode, 'series.default', { body: { DocumentTypeParams: { Document: QUOTATION_OBJECT_CODE } } })

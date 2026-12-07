@@ -19,7 +19,7 @@ import DataTableExportButton from '@/components/data-table/data-table-export-but
 import { DataTableViewOptions } from '@/components/data-table/data-table-view-options'
 import CanView from '@/components/rbac/can-view'
 import { PERMISSIONS_ALLOWED_ACTIONS, PERMISSIONS_CODES } from '@/constants/permission'
-import { formatAmount, fromSapDocumentRows } from '@/lib/sales-quotation'
+import { formatAmount, fromSapDocumentRows, getDocLineTotal } from '@/lib/sales-quotation'
 import { formatDate } from '@/lib/utils'
 import { exportToExcel } from '@/lib/xlsx'
 import QuotationSummary from '../quotation-summary'
@@ -36,6 +36,7 @@ type LineItemRow = {
   accountCode: string
   quantity: number | null
   unitPrice: number | null
+  priceCurrency: string | null
   discountPercent: number | null
   taxCode: string
   total: number | null
@@ -48,41 +49,45 @@ export default function SalesQuotationLineItemsTab({ quotation, lookups }: Sales
   const currency = quotation.DocCurrency || lookups?.localCurrency || null
 
   const data = useMemo(() => {
-    //* line totals come from sap, keyed by line number
-    const lineTotals = new Map(quotation.DocumentLines.map((line) => [line.LineNum, line.LineTotal ?? 0]))
+    //* line totals come from sap in the document currency, keyed by line number
+    const lineTotals = new Map(quotation.DocumentLines.map((line) => [line.LineNum, getDocLineTotal(line, quotation.DocRate)]))
+    const priceCurrencies = new Map(quotation.DocumentLines.map((line) => [line.LineNum, line.Currency || currency]))
     const vatNames = new Map((lookups?.vatGroups ?? []).map((v) => [v.Code, `${v.Code} - ${v.Name}`]))
 
-    return fromSapDocumentRows(quotation.DocumentLines, quotation.DocumentSpecialLines, quotation.DocType).map((row, index): LineItemRow =>
-      row.kind === 'text'
-        ? {
-            id: row.key,
-            number: index + 1,
-            isText: true,
-            itemCode: '',
-            //* sap stores breaks as \r, which css treats as a space
-            description: row.LineText.replace(/\r\n?/g, '\n'),
-            accountCode: '',
-            quantity: null,
-            unitPrice: null,
-            discountPercent: null,
-            taxCode: '',
-            total: null
-          }
-        : {
-            id: row.key,
-            number: index + 1,
-            isText: false,
-            itemCode: row.ItemCode,
-            description: row.ItemDescription,
-            accountCode: row.AccountCode,
-            quantity: row.Quantity,
-            unitPrice: row.UnitPrice,
-            discountPercent: row.DiscountPercent,
-            taxCode: row.VatGroup ? (vatNames.get(row.VatGroup) ?? row.VatGroup) : '',
-            total: row.LineNum !== null ? (lineTotals.get(row.LineNum) ?? 0) : 0
-          }
+    return fromSapDocumentRows(quotation.DocumentLines, quotation.DocumentSpecialLines, quotation.DocType, quotation.DocRate).map(
+      (row, index): LineItemRow =>
+        row.kind === 'text'
+          ? {
+              id: row.key,
+              number: index + 1,
+              isText: true,
+              itemCode: '',
+              //* sap stores breaks as \r, which css treats as a space
+              description: row.LineText.replace(/\r\n?/g, '\n'),
+              accountCode: '',
+              quantity: null,
+              unitPrice: null,
+              priceCurrency: null,
+              discountPercent: null,
+              taxCode: '',
+              total: null
+            }
+          : {
+              id: row.key,
+              number: index + 1,
+              isText: false,
+              itemCode: row.ItemCode,
+              description: row.ItemDescription,
+              accountCode: row.AccountCode,
+              quantity: row.Quantity,
+              unitPrice: row.UnitPrice,
+              priceCurrency: row.LineNum !== null ? (priceCurrencies.get(row.LineNum) ?? currency) : currency,
+              discountPercent: row.DiscountPercent,
+              taxCode: row.VatGroup ? (vatNames.get(row.VatGroup) ?? row.VatGroup) : '',
+              total: row.LineNum !== null ? (lineTotals.get(row.LineNum) ?? 0) : 0
+            }
     )
-  }, [quotation, lookups])
+  }, [quotation, lookups, currency])
 
   const amount = (value: number | null) => (value === null ? '' : formatAmount(value))
   const amountCell = (value: number | null) => <div className='text-right tabular-nums'>{amount(value)}</div>
@@ -129,7 +134,11 @@ export default function SalesQuotationLineItemsTab({ quotation, lookups }: Sales
           {
             accessorKey: 'unitPrice',
             header: ({ column }) => <DataTableColumnHeader column={column} title='Unit Price' />,
-            cell: ({ row: { original } }) => amountCell(original.unitPrice),
+            cell: ({ row: { original } }) => (
+              <div className='text-right tabular-nums'>
+                {original.unitPrice === null ? '' : formatAmount(original.unitPrice, original.priceCurrency)}
+              </div>
+            ),
             meta: { title: 'Unit Price', exportValue: (row) => row.unitPrice }
           },
           {

@@ -12,6 +12,8 @@ import {
   SapItem,
   SapItemBody,
   SapItemGroup,
+  SapItemPriceParams,
+  SapItemPriceResult,
   SapManufacturer,
   SapQuotation,
   SapQuotationBody,
@@ -68,6 +70,10 @@ export const SAP_ENDPOINTS = {
     method: 'POST',
     path: 'CompanyService_GetAdminInfo'
   }),
+  //* sap's own pricing for one item, the same price the sap client fills in
+  'items.price': endpoint<SapItemPriceResult, SapItemPriceParams>({ method: 'POST', path: 'CompanyService_GetItemPrice' }),
+  //* local currency per one unit, error -4006 when no rate is set for the date
+  'currency.rate': endpoint<number, { Currency: string; Date: string }>({ method: 'POST', path: 'SBOBobService_GetCurrencyRate' }),
 
   //* business partners
   'bp.list': endpoint<SapCollection<SapBusinessPartner>>({ method: 'GET', path: 'BusinessPartners' }),

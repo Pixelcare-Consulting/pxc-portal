@@ -8,6 +8,42 @@ export function isBusinessPartnerActive(bp: Pick<SapBusinessPartner, 'Valid' | '
   return fromYesNo(bp.Valid) && bp.Frozen !== 'tYES'
 }
 
+export type BpStatusFields = Pick<
+  SapBusinessPartner,
+  'Valid' | 'Frozen' | 'ValidFrom' | 'ValidTo' | 'ValidRemarks' | 'FrozenFrom' | 'FrozenTo' | 'FrozenRemarks'
+>
+
+export type BpStatus = { isActive: boolean; label: 'Active' | 'Inactive'; detail: string | null; remarks: string | null }
+
+//* sap dates come as 'yyyy-MM-dd' or with a time
+const toDay = (value?: string | null) => (value ? value.slice(0, 10) : null)
+
+const isWithin = (day: string, from: string | null, to: string | null) => (!from || day >= from) && (!to || day <= to)
+
+const toRange = (from: string | null, to: string | null) => (from && to ? `${from} to ${to}` : from ? `from ${from}` : `until ${to}`)
+
+//* sap's active, inactive or advanced status on a day, advanced adds date ranges to either flag
+export function getBpStatus(bp: BpStatusFields, onDay: string): BpStatus {
+  const validFrom = toDay(bp.ValidFrom)
+  const validTo = toDay(bp.ValidTo)
+  const frozenFrom = toDay(bp.FrozenFrom)
+  const frozenTo = toDay(bp.FrozenTo)
+
+  const isValid = bp.Valid === 'tYES'
+  const isFrozen = bp.Frozen === 'tYES'
+
+  const isActive = isValid && isWithin(onDay, validFrom, validTo) && !(isFrozen && isWithin(onDay, frozenFrom, frozenTo))
+
+  const ranges = [
+    isValid && (validFrom || validTo) ? `Active ${toRange(validFrom, validTo)}` : null,
+    isFrozen && (frozenFrom || frozenTo) ? `Inactive ${toRange(frozenFrom, frozenTo)}` : null
+  ].filter(Boolean)
+
+  const remarks = (isActive ? bp.ValidRemarks : bp.FrozenRemarks)?.trim() || null
+
+  return { isActive, label: isActive ? 'Active' : 'Inactive', detail: ranges.length > 0 ? ranges.join(', ') : null, remarks }
+}
+
 //* form values to the service layer body
 export function toBusinessPartnerBody(form: BusinessPartnerForm): SapBusinessPartnerBody {
   return {

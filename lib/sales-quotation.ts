@@ -22,6 +22,33 @@ export function formatAmount(n: number, currency?: string | null) {
   return currency ? `${currency} ${value}` : value
 }
 
+//! sap's LineTotal, DocTotal, VatSum and TotalDiscount are local currency, a foreign document's own amounts are the FC fields
+//* a local document has rate 1, and at rate 1 both fields hold the same amount anyway
+const isForeignDocument = (docRate?: number | null) => num(docRate ?? 1) !== 1
+
+//* a line's total in the document currency
+export function getDocLineTotal(line: SapDocumentLine, docRate?: number | null) {
+  return num(isForeignDocument(docRate) ? line.RowTotalFC : line.LineTotal)
+}
+
+//* the document total in its own currency
+export function getDocTotal(q: Pick<SapQuotation, 'DocRate' | 'DocTotal' | 'DocTotalFc'>) {
+  return num(isForeignDocument(q.DocRate) ? q.DocTotalFc : q.DocTotal)
+}
+
+//* sap's totals in the document currency
+export function getQuotationDocTotals(
+  q: Pick<SapQuotation, 'DocRate' | 'DocTotal' | 'DocTotalFc' | 'VatSum' | 'VatSumFc' | 'TotalDiscount' | 'TotalDiscountFC'>
+) {
+  const isForeign = isForeignDocument(q.DocRate)
+
+  return {
+    discount: num(isForeign ? q.TotalDiscountFC : q.TotalDiscount),
+    tax: num(isForeign ? q.VatSumFc : q.VatSum),
+    total: getDocTotal(q)
+  }
+}
+
 //* 10 becomes 0.1
 const toRate = (percent: number) => divide(percent, 100)
 
@@ -42,7 +69,9 @@ export function newLineRow(): QuotationLineRow {
     DiscountPercent: 0,
     VatGroup: '',
     AccountCode: '',
-    LineTotal: 0
+    LineTotal: 0,
+    Currency: '',
+    isPriceTyped: false
   }
 }
 
@@ -66,28 +95,74 @@ export function computeLineTotal(row: QuotationLineRow, docType: SapDocType) {
   return toNumber(round(multiply(row.Quantity, row.UnitPrice, net), 2))
 }
 
-//* tax is worked on each line after the document discount, then rounded once
-export function computeQuotationTotals(rows: QuotationRow[], docType: SapDocType, discountPercent: number, rates: Map<string, number>) {
-  const docDiscount = toRate(discountPercent)
-  const afterDiscount = subtract(1, docDiscount)
-
-  const lines = rows.filter((row): row is QuotationLineRow => row.kind === 'line')
-  const lineTotals = lines.map((row) => computeLineTotal(row, docType))
-
-  const beforeDiscount = round(add(...lineTotals), 2)
-  const discount = round(multiply(beforeDiscount, docDiscount), 2)
-  const tax = round(add(...lines.map((row, i) => multiply(lineTotals[i], afterDiscount, toRate(rates.get(row.VatGroup) ?? 0)))), 2)
-  const total = round(add(subtract(beforeDiscount, discount), tax), 2)
-
-  return { beforeDiscount: toNumber(beforeDiscount), discount: toNumber(discount), tax: toNumber(tax), total: toNumber(total) }
+//* blank until an item is picked, then the price's own currency
+export function getLineCurrency(row: QuotationLineRow, docCurrency: string) {
+  return row.Currency || docCurrency
 }
 
-function toSapLine(row: QuotationLineRow, docType: SapDocType): SapDocumentLine {
+//* rates are local currency per one unit, so the local amount is the bridge between the two
+export function toDocAmount(amount: number, lineRate: number, docRate: number) {
+  return toNumber(round(divide(multiply(amount, lineRate), docRate), 2))
+}
+
+export type QuotationCurrency = { docCurrency: string; rates: Record<string, number> }
+
+//* each line in the document currency, tax on each line after the document discount, then rounded once
+//* lineTotals follows rows, null for a text row or a line whose currency has no rate
+export function computeQuotationTotals(
+  rows: QuotationRow[],
+  docType: SapDocType,
+  discountPercent: number,
+  vatRates: Map<string, number>,
+  { docCurrency, rates }: QuotationCurrency
+) {
+  const docDiscount = toRate(discountPercent)
+  const afterDiscount = subtract(1, docDiscount)
+  const missing = new Set<string>()
+
+  const lineTotals = rows.map((row): number | null => {
+    if (row.kind !== 'line') return null
+
+    const amount = computeLineTotal(row, docType)
+    const lineCurrency = getLineCurrency(row, docCurrency)
+
+    //* a service line is typed in the document currency, and one in the same currency needs no rate
+    if (docType === 'dDocument_Service' || lineCurrency === docCurrency) return amount
+
+    const [lineRate, docRate] = [rates[lineCurrency], rates[docCurrency]]
+    if (!lineRate || !docRate) {
+      ;[lineCurrency, docCurrency].forEach((code) => !rates[code] && missing.add(code))
+      return null
+    }
+
+    return toDocAmount(amount, lineRate, docRate)
+  })
+
+  const lines = rows.flatMap((row, i) => (row.kind === 'line' && lineTotals[i] !== null ? [{ row, amount: lineTotals[i] }] : []))
+
+  const beforeDiscount = round(add(0, ...lines.map((line) => line.amount)), 2)
+  const discount = round(multiply(beforeDiscount, docDiscount), 2)
+  const tax = round(add(0, ...lines.map((line) => multiply(line.amount, afterDiscount, toRate(vatRates.get(line.row.VatGroup) ?? 0)))), 2) // prettier-ignore
+  const total = round(add(subtract(beforeDiscount, discount), tax), 2)
+
+  return {
+    beforeDiscount: toNumber(beforeDiscount),
+    discount: toNumber(discount),
+    tax: toNumber(tax),
+    total: toNumber(total),
+    lineTotals,
+    missingCurrencies: [...missing].toSorted()
+  }
+}
+
+function toSapLine(row: QuotationLineRow, docType: SapDocType, isForeign: boolean): SapDocumentLine {
   const lineNum = row.LineNum !== null ? { LineNum: row.LineNum } : {}
   const VatGroup = row.VatGroup || null
 
   if (docType === 'dDocument_Service') {
-    return { ...lineNum, ItemDescription: row.ItemDescription, AccountCode: row.AccountCode, VatGroup, LineTotal: round2(row.LineTotal) }
+    //! sap reads LineTotal as local currency, a foreign amount goes in RowTotalFC
+    const amount = isForeign ? { RowTotalFC: round2(row.LineTotal) } : { LineTotal: round2(row.LineTotal) }
+    return { ...lineNum, ItemDescription: row.ItemDescription, AccountCode: row.AccountCode, VatGroup, ...amount }
   }
 
   return {
@@ -96,13 +171,15 @@ function toSapLine(row: QuotationLineRow, docType: SapDocType): SapDocumentLine 
     ItemDescription: row.ItemDescription || null,
     Quantity: num(row.Quantity),
     UnitPrice: num(row.UnitPrice),
+    //* the price's own currency, sap converts the line into the document currency
+    ...(row.Currency ? { Currency: row.Currency } : {}),
     DiscountPercent: num(row.DiscountPercent),
     VatGroup
   }
 }
 
 //* lines keep their order, each text row hangs after the line above it
-export function toSapDocumentRows(rows: QuotationRow[], docType: SapDocType) {
+export function toSapDocumentRows(rows: QuotationRow[], docType: SapDocType, isForeign: boolean) {
   const DocumentLines: SapDocumentLine[] = []
   const DocumentSpecialLines: SapDocumentSpecialLine[] = []
   let lineIndex = -1
@@ -112,7 +189,7 @@ export function toSapDocumentRows(rows: QuotationRow[], docType: SapDocType) {
     if (row.kind === 'line') {
       lineIndex++
       orderNumber = 0
-      DocumentLines.push(toSapLine(row, docType))
+      DocumentLines.push(toSapLine(row, docType, isForeign))
     } else {
       //* order number keeps several text rows after the same line in place, 1 based
       orderNumber++
@@ -124,7 +201,13 @@ export function toSapDocumentRows(rows: QuotationRow[], docType: SapDocType) {
 }
 
 //* text rows go back after their line, -1 ones first, sap's order kept within a line
-export function fromSapDocumentRows(lines: SapDocumentLine[], specials: SapDocumentSpecialLine[], docType: SapDocType): QuotationRow[] {
+export function fromSapDocumentRows(
+  lines: SapDocumentLine[],
+  specials: SapDocumentSpecialLine[],
+  docType: SapDocType,
+  docRate?: number | null,
+  docCurrency?: string | null
+): QuotationRow[] {
   //* sap only shows text lines on item quotations, so a service one drops them and the next save clears them
   const texts = (docType === 'dDocument_Service' ? [] : (specials ?? []))
     .filter((special) => special.LineType === 'dslt_Text')
@@ -146,7 +229,10 @@ export function fromSapDocumentRows(lines: SapDocumentLine[], specials: SapDocum
       DiscountPercent: num(line.DiscountPercent),
       VatGroup: line.VatGroup ?? '',
       AccountCode: line.AccountCode ?? '',
-      LineTotal: docType === 'dDocument_Service' ? num(line.LineTotal) : 0
+      LineTotal: docType === 'dDocument_Service' ? getDocLineTotal(line, docRate) : 0,
+      //* only a currency other than the quotation's is the line's own, the rest follows the quotation
+      Currency: line.Currency && line.Currency !== docCurrency ? line.Currency : '',
+      isPriceTyped: true //* a saved price stays as saved
     })
     rows.push(...textsAfter(index))
   })
@@ -163,8 +249,15 @@ export function fromSapDocumentRows(lines: SapDocumentLine[], specials: SapDocum
 const toSapDate = (date: Date) => format(date, 'yyyy-MM-dd')
 
 //* form values to the service layer body, bp and type only go on create, owner only when the caller allows it
-export function toSalesQuotationBody(form: SalesQuotationForm, isCreate: boolean, isOwnerIncluded: boolean): SapQuotationBody {
-  const { DocumentLines, DocumentSpecialLines } = toSapDocumentRows(form.rows, form.DocType)
+export function toSalesQuotationBody(
+  form: SalesQuotationForm,
+  isCreate: boolean,
+  isOwnerIncluded: boolean,
+  localCurrency: string | null
+): SapQuotationBody {
+  //* blank is local
+  const isForeign = !!form.DocCurrency && form.DocCurrency !== localCurrency
+  const { DocumentLines, DocumentSpecialLines } = toSapDocumentRows(form.rows, form.DocType, isForeign)
 
   return {
     ...(isCreate ? { CardCode: form.CardCode, DocType: form.DocType } : {}),
@@ -181,6 +274,12 @@ export function toSalesQuotationBody(form: SalesQuotationForm, isCreate: boolean
     PayToCode: form.PayToCode || null,
     Address: form.Address || null,
     DiscountPercent: num(form.DiscountPercent),
+    U_TC_Payment: form.U_TC_Payment || null,
+    U_TC_Delivery: form.U_TC_Delivery || null,
+    U_TC_Validity: form.U_TC_Validity || null,
+    U_TC_ImplemService: form.U_TC_ImplemService || null,
+    U_TC_Remarks: form.U_TC_Remarks || null,
+    U_TC_Assumptions: form.U_TC_Assumptions || null,
     DocumentLines,
     DocumentSpecialLines
   }
@@ -208,7 +307,13 @@ export function toSalesQuotationFormValues(q: SapQuotation, ownerName: string): 
     PayToCode: q.PayToCode ?? '',
     Address: q.Address ?? '',
     DiscountPercent: num(q.DiscountPercent),
-    rows: fromSapDocumentRows(q.DocumentLines, q.DocumentSpecialLines, q.DocType)
+    U_TC_Payment: q.U_TC_Payment ?? '',
+    U_TC_Delivery: q.U_TC_Delivery ?? '',
+    U_TC_Validity: q.U_TC_Validity ?? '',
+    U_TC_ImplemService: q.U_TC_ImplemService ?? '',
+    U_TC_Remarks: q.U_TC_Remarks ?? '',
+    U_TC_Assumptions: q.U_TC_Assumptions ?? '',
+    rows: fromSapDocumentRows(q.DocumentLines, q.DocumentSpecialLines, q.DocType, q.DocRate, q.DocCurrency)
   }
 }
 
@@ -234,6 +339,12 @@ export function getDefaultSalesQuotationValues(owner: { EmployeeID: number | nul
     PayToCode: '',
     Address: '',
     DiscountPercent: 0,
+    U_TC_Payment: '',
+    U_TC_Delivery: '',
+    U_TC_Validity: '',
+    U_TC_ImplemService: '',
+    U_TC_Remarks: '',
+    U_TC_Assumptions: '',
     rows: [newLineRow()]
   }
 }

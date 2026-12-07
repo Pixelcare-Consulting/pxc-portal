@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect } from 'react'
+import { ReactNode, useEffect } from 'react'
 import { ColumnDef } from '@tanstack/react-table'
 import { toast } from 'sonner'
 
@@ -25,30 +25,45 @@ import { SapGLAccount } from '@/types/sap'
 import { SafeActionHook } from '@/types/safe-action'
 import { DataTableParams } from '@/schema/data-table'
 import { CARD_TYPE_OPTIONS, toCurrencyLabel, toOptionLabel } from '@/constants/business-partner'
+import { getBpStatus } from '@/lib/business-partner'
+import BpStatusBadge from './bp-status-badge'
 
-//* format turns a raw sap value into its label, e.g. '##' to All Currencies
-type PickerColumn<T> = { key: keyof T & string; title: string; format?: (value: any) => string | null }
+//* format turns a raw sap value into its label, e.g. '##' to All Currencies, render draws the cell itself
+type PickerColumn<T> = {
+  key: string
+  title: string
+  format?: (value: any) => string | null
+  render?: (row: T) => ReactNode
+  isSortable?: boolean
+}
 
 type PickerTableProps<T> = {
   columns: PickerColumn<T>[]
   rowId: (row: T) => string
   selectedId: string | null
   onSelect: (row: T) => void
+  isRowDisabled?: (row: T) => boolean
   useRows: (params: DataTableParams, hook: SafeActionHook, isEnabled: boolean) => { isLoading: boolean; data: { error: string | null } }
 }
 
 //* a live sap table with one select button per row
-function PickerTable<T>({ columns, rowId, selectedId, onSelect, useRows }: PickerTableProps<T>) {
+function PickerTable<T>({ columns, rowId, selectedId, onSelect, isRowDisabled, useRows }: PickerTableProps<T>) {
   const tableColumns: ColumnDef<T>[] = [
     ...columns.map((col): ColumnDef<T> => ({
       accessorKey: col.key,
+      enableSorting: col.isSortable ?? true,
       header: ({ column }) => <DataTableColumnHeader column={column} title={col.title} />,
-      cell: ({ row: { original } }) => (
-        <DataTableTextCell
-          value={(col.format ? col.format(original[col.key]) : (original[col.key] as string | null)) ?? ''}
-          highlight={table.getState().globalFilter}
-        />
-      )
+      cell: ({ row: { original } }) => {
+        if (col.render) return col.render(original)
+
+        const value = (original as Record<string, any>)[col.key]
+        return (
+          <DataTableTextCell
+            value={(col.format ? col.format(value) : (value as string | null)) ?? ''}
+            highlight={table.getState().globalFilter}
+          />
+        )
+      }
     })),
     {
       accessorKey: 'actions',
@@ -60,7 +75,13 @@ function PickerTable<T>({ columns, rowId, selectedId, onSelect, useRows }: Picke
 
         return (
           <DataTableActionsCellWrapper>
-            <Button type='button' size='sm' variant={isSelected ? 'outline' : 'default'} onClick={() => onSelect(original)}>
+            <Button
+              type='button'
+              size='sm'
+              variant={isSelected ? 'outline' : 'default'}
+              disabled={!isSelected && !!isRowDisabled?.(original)}
+              onClick={() => onSelect(original)}
+            >
               {isSelected ? 'Selected' : 'Select'}
             </Button>
           </DataTableActionsCellWrapper>
@@ -100,7 +121,13 @@ function PickerTable<T>({ columns, rowId, selectedId, onSelect, useRows }: Picke
 
 type PickerModalProps<T> = { isOpen: boolean; selectedCode: string | null; onSelect: (row: T) => void; onClose: () => void }
 
-export function QuotationBpPickerModal({ isOpen, selectedCode, onSelect, onClose }: PickerModalProps<QuotationBpPickerRow>) {
+export function QuotationBpPickerModal({
+  isOpen,
+  selectedCode,
+  onSelect,
+  onClose,
+  day
+}: PickerModalProps<QuotationBpPickerRow> & { day: string }) {
   return (
     <Modal
       isOpen={isOpen}
@@ -109,7 +136,7 @@ export function QuotationBpPickerModal({ isOpen, selectedCode, onSelect, onClose
           Select Business Partner <SapLiveBadge />
         </>
       }
-      description='Active customers and leads in SAP. Inactive and frozen ones are not listed.'
+      description={`Customers and leads in SAP, with their status on ${day}. An inactive one cannot be picked.`}
       size='full'
       onClose={onClose}
       extendedProps={{ dialogTitleProps: { className: 'flex items-center gap-2' } }}
@@ -120,11 +147,13 @@ export function QuotationBpPickerModal({ isOpen, selectedCode, onSelect, onClose
             { key: 'CardCode', title: 'Code' },
             { key: 'CardName', title: 'Name' },
             { key: 'CardType', title: 'BP Type', format: (value) => toOptionLabel(CARD_TYPE_OPTIONS, value) },
-            { key: 'Currency', title: 'Currency', format: toCurrencyLabel }
+            { key: 'Currency', title: 'Currency', format: toCurrencyLabel },
+            { key: 'Status', title: 'Status', isSortable: false, render: (row) => <BpStatusBadge status={getBpStatus(row, day)} /> }
           ]}
           rowId={(row) => row.CardCode}
           selectedId={selectedCode}
           onSelect={onSelect}
+          isRowDisabled={(row) => !getBpStatus(row, day).isActive}
           useRows={useDataTableQuotationBpsSvr}
         />
       )}

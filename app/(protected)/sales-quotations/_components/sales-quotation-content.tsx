@@ -33,7 +33,7 @@ import ContentWrapper from '@/components/content-wrapper'
 import CanView from '@/components/rbac/can-view'
 import { PERMISSIONS_ALLOWED_ACTIONS, PERMISSIONS_CODES } from '@/constants/permission'
 import { isQuotationEditable, toQuotationStatus } from '@/constants/sales-quotation'
-import { formatAmount } from '@/lib/sales-quotation'
+import { formatAmount, getDocTotal } from '@/lib/sales-quotation'
 import { formatDate } from '@/lib/utils'
 import { exportToExcel } from '@/lib/xlsx'
 import QuotationStatusBadge from './quotation-status-badge'
@@ -105,9 +105,9 @@ export default function SalesQuotationContent() {
       accessorKey: 'DocTotal',
       header: ({ column }) => <DataTableColumnHeader column={column} title='Total' />,
       cell: ({ row: { original: data } }) => (
-        <div className='text-right tabular-nums'>{formatAmount(data.DocTotal, data.DocCurrency || lookups.data.localCurrency)}</div>
+        <div className='text-right tabular-nums'>{formatAmount(getDocTotal(data), data.DocCurrency || lookups.data.localCurrency)}</div>
       ),
-      meta: { title: 'Total', exportValue: (row) => row.DocTotal }
+      meta: { title: 'Total', exportValue: (row) => getDocTotal(row) }
     },
     {
       accessorKey: 'actions',
