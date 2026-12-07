@@ -13,7 +13,7 @@ export const APP_CONFIG = {
     title: 'Built for the people',
     titleHighlight: 'behind the projects.',
     description: "Pixelcare's internal workspace. The tools and records the team needs to keep daily work moving, all in one place.",
-    features: ['Lead Management', 'Quotations', 'Reports', 'User Management', 'Role-Based Access', 'Multi-Tenant Access'],
+    keyPoints: ['Lead Management', 'Quotations', 'Reports', 'User Management', 'Role-Based Access', 'Multi-Tenant Access'],
     offices: ['Singapore', 'Malaysia', 'Philippines'],
     tagLine: 'WE DEVELOP, WE CARE'
   }

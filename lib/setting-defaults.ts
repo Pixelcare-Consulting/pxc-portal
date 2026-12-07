@@ -21,7 +21,7 @@ export const SETTING_DEFAULTS: SettingValues = {
     title: APP_CONFIG.signin.title,
     titleHighlight: APP_CONFIG.signin.titleHighlight,
     description: APP_CONFIG.signin.description,
-    features: APP_CONFIG.signin.features.map((label) => ({ label })),
+    keyPoints: APP_CONFIG.signin.keyPoints.map((label) => ({ label })),
     offices: APP_CONFIG.signin.offices.map((label) => ({ label })),
     tagLine: APP_CONFIG.signin.tagLine
   },
