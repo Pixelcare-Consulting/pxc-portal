@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation'
 
 import { getCurrentUserWithAbility } from '@/actions/user'
+import { getViewableReports } from '@/actions/report'
 import {
   getBpDefaults,
   getOwnerName,
@@ -49,17 +50,26 @@ export default async function SalesQuotationViewPage({ params }: { params: Promi
 
   const quotation = result.data
 
-  const [ownerName, seriesName, bp] = await Promise.all([
+  const [ownerName, seriesName, bp, reports] = await Promise.all([
     getOwnerName(dbCode, quotation.DocumentsOwner),
     getQuotationSeriesName(dbCode, quotation.Series),
-    getBpDefaults(dbCode, quotation.CardCode)
+    getBpDefaults(dbCode, quotation.CardCode),
+    getViewableReports(currentUserWithAbility, 'SALES_QUOTATION')
   ])
 
   const contactName = bp?.contacts.find((c) => c.InternalCode === quotation.ContactPersonCode)?.Name ?? null
 
   return (
     <ContentContainer>
-      <ViewSalesQuotation quotation={quotation} lookups={lookups} ownerName={ownerName} seriesName={seriesName} contactName={contactName} />
+      <ViewSalesQuotation
+        quotation={quotation}
+        lookups={lookups}
+        ownerName={ownerName}
+        seriesName={seriesName}
+        contactName={contactName}
+        reports={reports}
+        dbCode={dbCode}
+      />
     </ContentContainer>
   )
 }

@@ -1,6 +1,8 @@
 import {
   AlertCircle,
   Check,
+  FileChartColumn,
+  ChartNoAxesCombined,
   Construction,
   LoaderCircle,
   LockKeyhole,
@@ -203,6 +205,8 @@ export const Icons = {
   listFilter: ListFilter,
   star: Star,
   starOff: StarOff,
+  report: FileChartColumn,
+  reportViewer: ChartNoAxesCombined,
   bookMark: Bookmark,
   bookmarkX: BookmarkX,
   landmark: Landmark,

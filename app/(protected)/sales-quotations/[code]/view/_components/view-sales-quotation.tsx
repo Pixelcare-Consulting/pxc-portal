@@ -19,6 +19,12 @@ import { PERMISSIONS_ALLOWED_ACTIONS, PERMISSIONS_CODES } from '@/constants/perm
 import { isQuotationEditable } from '@/constants/sales-quotation'
 import SalesQuotationOverviewTab from './tabs/sales-quotation-overview-tab'
 import SalesQuotationLineItemsTab from './tabs/sales-quotation-line-items-tab'
+import SalesQuotationReportTab from './tabs/sales-quotation-report-tab'
+import { ReportListItem } from '@/actions/report'
+import { ReportPicker } from '@/components/report/module-report-viewer'
+import { useModuleReport } from '@/hooks/use-module-report'
+
+const REPORT_TAB = '2'
 
 type ViewSalesQuotationProps = {
   quotation: SapQuotation
@@ -26,10 +32,22 @@ type ViewSalesQuotationProps = {
   ownerName: string
   seriesName: string | null
   contactName: string | null
+  reports: ReportListItem[]
+  dbCode: string | null
 }
 
-export default function ViewSalesQuotation({ quotation, lookups, ownerName, seriesName, contactName }: ViewSalesQuotationProps) {
-  const TABS_TITLE = ['Overview', 'Line Items'] as const
+export default function ViewSalesQuotation({
+  quotation,
+  lookups,
+  ownerName,
+  seriesName,
+  contactName,
+  reports,
+  dbCode
+}: ViewSalesQuotationProps) {
+  const isReportingDisabled = process.env.NEXT_PUBLIC_DISABLE_REPORTING === 'true'
+
+  const TABS_TITLE = isReportingDisabled ? (['Overview', 'Line Items'] as const) : (['Overview', 'Line Items', 'Report'] as const)
   const TABS_CONTENT_VALUE = TABS_TITLE.map((_, index) => String(index))
 
   const router = useRouter()
@@ -38,10 +56,17 @@ export default function ViewSalesQuotation({ quotation, lookups, ownerName, seri
   const tabParam = searchParams.get('tab')
   const activeTab = tabParam && TABS_CONTENT_VALUE.includes(tabParam) ? tabParam : DEFAULT_TAB
 
+  const isReportTab = !isReportingDisabled && activeTab === REPORT_TAB
+
+  //* loads the report only once its tab is opened
+  const report = useModuleReport(reports, isReportTab)
+
   return (
     <div className='flex h-full w-full flex-1 flex-col gap-5'>
       <Header title='Sales Quotations' description='Manage the sales quotations in SAP' badge={<SapLiveBadge />}>
-        <div className='ml-auto flex items-center gap-2'>
+        <div className='ml-auto flex flex-wrap items-center gap-2'>
+          {isReportTab && reports.length > 0 && <ReportPicker reports={reports} report={report} />}
+
           <TooltipWrapper label='Back'>
             <Button type='button' variant='outline' onClick={() => router.push('/sales-quotations')}>
               <Icons.arrowLeft /> Back
@@ -104,6 +129,12 @@ export default function ViewSalesQuotation({ quotation, lookups, ownerName, seri
         <TabsContent value='1' className='min-h-0 flex-1'>
           <SalesQuotationLineItemsTab quotation={quotation} lookups={lookups} />
         </TabsContent>
+
+        {!isReportingDisabled && (
+          <TabsContent value={REPORT_TAB} className='flex min-h-0 flex-1 flex-col'>
+            <SalesQuotationReportTab quotation={quotation} reports={reports} report={report} dbCode={dbCode} />
+          </TabsContent>
+        )}
       </Tabs>
     </div>
   )

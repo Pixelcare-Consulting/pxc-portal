@@ -169,12 +169,11 @@ model Report {
     title       String
     fileName    String  @unique
     description String?
+    type        ReportType
+    moduleKey   String //* a REPORT_MODULES key
+    isDefault   Boolean @default(false) //* the report that opens first, one per module and type
     isActive    Boolean @default(true)
-    type        String
     data        String  @default("")
-    isFeatured  Boolean @default(true)
-    isDefault   Boolean @default(false)
-    isInternal  Boolean @default(false)
 
     createdAt DateTime  @default(now())
     updatedAt DateTime  @default(now()) @updatedAt
@@ -184,6 +183,8 @@ model Report {
     deletedBy Int?
 
     roleReports RoleReport[]
+
+    @@index([moduleKey])
 }
 
 //* plain join table, the role form replaces its rows on every save like RolePermission
@@ -342,6 +343,11 @@ model Lead {
     @@index([handledByCode])
     @@index([salesPersonCode])
     @@index([deletedAt])
+}
+
+enum ReportType {
+    DASHBOARD
+    PAGINATED
 }
 
 enum OpportunityStatus {

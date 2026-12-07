@@ -104,6 +104,22 @@ export const MENU_GROUPS: MenuGroup[] = [
         actions: [PERMISSIONS_ALLOWED_ACTIONS.VIEW]
       },
       {
+        title: 'Report Viewer',
+        url: '/report-viewer',
+        icon: Icons.reportViewer,
+        items: [],
+        subjects: PERMISSIONS_CODES.REPORT_VIEWER,
+        actions: [PERMISSIONS_ALLOWED_ACTIONS.VIEW]
+      },
+      {
+        title: 'Reports',
+        url: '/reports',
+        icon: Icons.report,
+        items: [],
+        subjects: PERMISSIONS_CODES.REPORTS,
+        actions: [PERMISSIONS_ALLOWED_ACTIONS.VIEW]
+      },
+      {
         title: 'Settings',
         url: '/settings',
         icon: Icons.settings,

@@ -69,6 +69,11 @@ SAP_BASE_URL="https://<sap-host>:50000"
 SAP_USERNAME="<service-account>"
 SAP_PASSWORD="<service-account-password>"
 SAP_TLS_REJECT_UNAUTHORIZED="false"
+
+STIMULSOFT_LICENSE_KEY=""
+REPORT_ADAPTER_URL="http://localhost:9616"
+REPORT_CONNECTION_SAP="Server=<sql-host>;User Id=<read-only-user>;Password=<password>"
+REPORT_CONNECTION_PORTAL="Server=localhost;Port=5432;Database=<database>;User Id=<read-only-user>;Password=<password>"
 ```
 
 | Variable                        | Required | Description                                                                                               |
@@ -78,7 +83,11 @@ SAP_TLS_REJECT_UNAUTHORIZED="false"
 | `BETTER_AUTH_URL`               | yes      | Base URL of the app better-auth issues callbacks against                                                  |
 | `NEXT_PUBLIC_BASE_URL`          | no       | Base URL exposed to the client (`BASE_URL` in `constants/common.ts`), defaults to `http://localhost:3000` |
 | `NEXT_PUBLIC_NODE_ENV`          | no       | Set to `production` to hide the tailwind breakpoint indicator                                             |
-| `NEXT_PUBLIC_DISABLE_REPORTING` | no       | Set to `true` to hide the role report actions                                                             |
+| `NEXT_PUBLIC_DISABLE_REPORTING` | no       | Set to `true` to hide every report page, tab and role report table                                        |
+| `STIMULSOFT_LICENSE_KEY`        | no       | Stimulsoft license, without it the viewer and designer show a trial banner                                |
+| `REPORT_ADAPTER_URL`            | yes      | The Stimulsoft Node data adapter, reached only by the portal's server                                     |
+| `REPORT_CONNECTION_SAP`         | yes      | SAP SQL Server connection with no database, the portal adds the user's selected company                   |
+| `REPORT_CONNECTION_PORTAL`      | yes      | Portal PostgreSQL connection for `PORTAL` reports                                                         |
 | `STORAGE_PATH`                  | no       | Where file attachments are stored, absolute or project-relative, defaults to `../pxc-portal-storage`      |
 | `FILE_STORAGE_DISK`             | no       | Which flydrive disk is active, defaults to `fs`                                                           |
 | `SAP_BASE_URL`                  | yes      | SAP Service Layer host, without `/b1s/v1`                                                                 |
