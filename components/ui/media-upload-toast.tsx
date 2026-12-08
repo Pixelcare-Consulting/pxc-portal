@@ -23,43 +23,35 @@ const useUploadErrorToast = () => {
     switch (code) {
       case UploadErrorCode.INVALID_FILE_SIZE: {
         toast.error(
-          `The size of files ${data.files
-            .map((f) => f.name)
-            .join(', ')} is invalid`
+          `${data.files.map((f) => f.name).join(', ')} has an invalid size`
         );
 
         break;
       }
       case UploadErrorCode.INVALID_FILE_TYPE: {
         toast.error(
-          `The type of files ${data.files
-            .map((f) => f.name)
-            .join(', ')} is invalid`
+          `${data.files.map((f) => f.name).join(', ')} is not a supported file type`
         );
 
         break;
       }
       case UploadErrorCode.TOO_LARGE: {
         toast.error(
-          `The size of files ${data.files
-            .map((f) => f.name)
-            .join(', ')} is too large than ${data.maxFileSize}`
+          `${data.files.map((f) => f.name).join(', ')} must be ${data.maxFileSize} or less`
         );
 
         break;
       }
       case UploadErrorCode.TOO_LESS_FILES: {
         toast.error(
-          `The mini um number of files is ${data.minFileCount} for ${data.fileType}`
+          `Add at least ${data.minFileCount} ${data.fileType} files`
         );
 
         break;
       }
       case UploadErrorCode.TOO_MANY_FILES: {
         toast.error(
-          `The maximum number of files is ${data.maxFileCount} ${
-            data.fileType ? `for ${data.fileType}` : ''
-          }`
+          `You can add up to ${data.maxFileCount} files at a time`
         );
 
         break;

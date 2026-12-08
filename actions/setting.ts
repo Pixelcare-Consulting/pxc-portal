@@ -4,7 +4,7 @@ import z from 'zod'
 
 import db from '@/lib/db'
 import { logger } from '@/lib/logger'
-import { getDisk } from '@/lib/storage'
+import { deleteFileAttachmentRows } from '@/lib/file-attachment-server'
 import { getSetting, redactSettings, saveSetting } from '@/lib/setting'
 import { action, authenticationMiddleware } from '@/lib/safe-action'
 import { upsertSettingFormSchema } from '@/schema/setting'
@@ -73,14 +73,7 @@ export const upsertSetting = action
           where: { moduleName: FILE_ATTACHMENT_MODULES.SETTINGS, referenceId: key, id: { notIn: keptIds } }
         })
 
-        if (staleAttachments.length > 0) {
-          await tx.fileAttachment.deleteMany({ where: { id: { in: staleAttachments.map((a) => a.id) } } })
-
-          //! the object delete sits inside the transaction, a disk failure rolls the rows back
-          for (const attachment of staleAttachments) {
-            await getDisk(attachment.disk).delete(attachment.key)
-          }
-        }
+        await deleteFileAttachmentRows(tx, staleAttachments)
 
         return savedSetting
       })

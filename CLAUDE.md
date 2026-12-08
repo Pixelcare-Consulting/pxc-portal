@@ -202,13 +202,21 @@ Both live in Postgres, scoped per company by `dbCode`. A lead also has a name-on
 
 ## File attachments
 
-- **Where the files are.** On a flydrive disk at `STORAGE_PATH` (default `../lis-storage`), outside the project so uploads stay out of the dev watcher and the build. [lib/storage.ts](lib/storage.ts) owns it: `getDisk`, `getActiveDiskName`, `generateAttachmentKey`.
+- **Where the files are.** On a flydrive disk at `STORAGE_PATH` (default `../pxc-portal-storage`), outside the project so uploads stay out of the dev watcher and the build. [lib/storage.ts](lib/storage.ts) owns it: `getDisk`, `getActiveDiskName`, `generateAttachmentKey`.
 - **Where the metadata is.** The `FileAttachment` model, keyed by `moduleName` + `referenceId`. Generic on purpose: another module reuses the same table and routes, and only picks its own permission and limits. Limits live in [constants/file-attachment.ts](constants/file-attachment.ts).
 - **Uploading.** `POST /api/file-attachments`, one file per request, called over XHR. It is a route handler and not a server action because only XHR can report upload progress.
 - **Reading.** `GET /api/file-attachments/[id]`, session required. Previews inline; `?download=1` saves.
 - **Everything else.** Reads, deletes and links use the normal safe-action pattern.
 - **Deletes are permanent** for both attachments and links, so neither model has `deletedAt`. `deleteItem` only soft deletes, so an item's attachments survive for restore.
 - **Changing storage.** `pnpm files:migrate --from=<disk> --to=<disk>`, any two disks, either direction. See [docs/file-attachment-migration.md](docs/file-attachment-migration.md).
+
+## Rich text editor
+
+A Plate editor, used in forms as `RichTextEditorField` and on view pages as `<RichTextEditor mode='view' />`. [docs/rich-text-editor.md](docs/rich-text-editor.md) covers feature switches, uploads, saving and the focus fixes. Update that doc in the same change whenever the editor changes.
+
+- **Saving.** Store Plate JSON in a `Json?` column and call `syncEditorAttachments` inside the upsert transaction, or uploads stay as drafts and removed files never leave disk.
+- **Upload key.** Register each `uploadKey` in [constants/file-attachment.ts](constants/file-attachment.ts). An unregistered key gets a 403.
+- **Plate files.** Files under `components/ui/` came from the Plate registry and carry fixes, so don't re-add them with shadcn over the top.
 
 ## Reports
 

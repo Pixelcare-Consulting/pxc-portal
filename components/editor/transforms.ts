@@ -1,260 +1,244 @@
-'use client';
+'use client'
 
-import type { PlateEditor } from 'platejs/react';
+import type { PlateEditor } from 'platejs/react'
 
-import { insertCallout } from '@platejs/callout';
-import { insertCodeBlock, toggleCodeBlock } from '@platejs/code-block';
-import { insertCodeDrawing } from '@platejs/code-drawing';
-import { insertDate } from '@platejs/date';
-import { insertExcalidraw } from '@platejs/excalidraw';
-import { insertFootnote } from '@platejs/footnote';
-import { insertColumnGroup, toggleColumnGroup } from '@platejs/layout';
-import { triggerFloatingLink } from '@platejs/link/react';
-import { insertEquation, insertInlineEquation } from '@platejs/math';
-import {
-  insertAudioPlaceholder,
-  insertFilePlaceholder,
-  insertMedia,
-  insertVideoPlaceholder,
-} from '@platejs/media';
-import { SuggestionPlugin } from '@platejs/suggestion/react';
-import { TablePlugin } from '@platejs/table/react';
-import { insertToc } from '@platejs/toc';
-import {
-  type NodeEntry,
-  type Path,
-  type TElement,
-  KEYS,
-  PathApi,
-} from 'platejs';
+import { insertCallout } from '@platejs/callout'
+import { insertCodeBlock, toggleCodeBlock, unwrapCodeBlock } from '@platejs/code-block'
+import { insertDate } from '@platejs/date'
+import { insertColumnGroup, toggleColumnGroup } from '@platejs/layout'
+import { triggerFloatingLink } from '@platejs/link/react'
+import { insertEquation, insertInlineEquation } from '@platejs/math'
+import { insertAudioPlaceholder, insertFilePlaceholder, insertImagePlaceholder, insertMedia, insertVideoPlaceholder } from '@platejs/media'
+import { TablePlugin } from '@platejs/table/react'
+import { insertToc } from '@platejs/toc'
+import { type NodeEntry, type Path, type TElement, KEYS, PathApi } from 'platejs'
 
-const ACTION_THREE_COLUMNS = 'action_three_columns';
-const ACTION_FOOTNOTE = 'action_footnote';
+const ACTION_THREE_COLUMNS = 'action_three_columns'
 
 const insertList = (editor: PlateEditor, type: string) => {
   editor.tf.insertNodes(
     editor.api.create.block({
       indent: 1,
-      listStyleType: type,
+      listStyleType: type
     }),
     { select: true }
-  );
-};
+  )
+}
 
 const createBlockquote = (editor: PlateEditor) => ({
   children: [editor.api.create.block({ type: KEYS.p })],
-  type: KEYS.blockquote,
-});
+  type: KEYS.blockquote
+})
 
 const selectBlockquoteStart = (editor: PlateEditor, path: Path) => {
-  const start = editor.api.start(path.concat([0]));
+  const start = editor.api.start(path.concat([0]))
 
   if (start) {
-    editor.tf.select(start);
+    editor.tf.select(start)
   }
-};
+}
 
-const insertBlockMap: Record<
-  string,
-  (editor: PlateEditor, type: string) => void
-> = {
+const insertBlockMap: Record<string, (editor: PlateEditor, type: string) => void> = {
   [KEYS.listTodo]: insertList,
   [KEYS.ol]: insertList,
   [KEYS.ul]: insertList,
-  [ACTION_THREE_COLUMNS]: (editor) =>
-    insertColumnGroup(editor, { columns: 3, select: true }),
+  [ACTION_THREE_COLUMNS]: (editor) => insertColumnGroup(editor, { columns: 3, select: true }),
   [KEYS.audio]: (editor) => insertAudioPlaceholder(editor, { select: true }),
   [KEYS.callout]: (editor) => insertCallout(editor, { select: true }),
   [KEYS.codeBlock]: (editor) => insertCodeBlock(editor, { select: true }),
-  [KEYS.codeDrawing]: (editor) =>
-    insertCodeDrawing(editor, {}, { select: true }),
   [KEYS.equation]: (editor) => insertEquation(editor, { select: true }),
-  [KEYS.excalidraw]: (editor) => insertExcalidraw(editor, {}, { select: true }),
   [KEYS.file]: (editor) => insertFilePlaceholder(editor, { select: true }),
-  [KEYS.img]: (editor) =>
-    insertMedia(editor, {
-      select: true,
-      type: KEYS.img,
-    }),
+  //* a line under the divider takes the caret, typing on the divider itself goes nowhere
+  [KEYS.hr]: (editor) => {
+    const block = editor.api.block()
+
+    if (!block) return
+
+    const [node, path] = block
+    const isEmpty = editor.api.isEmpty(node)
+
+    editor.tf.insertNodes([{ type: KEYS.hr, children: [{ text: '' }] }, editor.api.create.block()], {
+      at: isEmpty ? path : PathApi.next(path),
+      select: true
+    })
+
+    //* an empty line gives its spot to the divider
+    if (isEmpty) editor.tf.removeNodes({ at: PathApi.next(PathApi.next(path)) })
+  },
+  //* the placeholder uploads, links go through the toolbar url dialog
+  [KEYS.img]: (editor) => insertImagePlaceholder(editor, { select: true }),
   [KEYS.mediaEmbed]: (editor) =>
     insertMedia(editor, {
       select: true,
-      type: KEYS.mediaEmbed,
+      type: KEYS.mediaEmbed
     }),
-  [KEYS.table]: (editor) =>
-    editor.getTransforms(TablePlugin).insert.table({}, { select: true }),
+  [KEYS.table]: (editor) => editor.getTransforms(TablePlugin).insert.table({}, { select: true }),
   [KEYS.toc]: (editor) => insertToc(editor, { select: true }),
-  [KEYS.video]: (editor) => insertVideoPlaceholder(editor, { select: true }),
-};
+  [KEYS.video]: (editor) => insertVideoPlaceholder(editor, { select: true })
+}
 
-const insertInlineMap: Record<
-  string,
-  (editor: PlateEditor, type: string) => void
-> = {
+const insertInlineMap: Record<string, (editor: PlateEditor, type: string) => void> = {
   [KEYS.date]: (editor) => insertDate(editor, { select: true }),
-  [ACTION_FOOTNOTE]: (editor) => insertFootnote(editor, { select: true }),
-  [KEYS.inlineEquation]: (editor) =>
-    insertInlineEquation(editor, '', { select: true }),
-  [KEYS.link]: (editor) => triggerFloatingLink(editor, { focused: true }),
-};
+  [KEYS.inlineEquation]: (editor) => insertInlineEquation(editor, '', { select: true }),
+  [KEYS.link]: (editor) => triggerFloatingLink(editor, { focused: true })
+}
 
 type InsertBlockOptions = {
-  upsert?: boolean;
-};
+  upsert?: boolean
+}
 
-export const insertBlock = (
-  editor: PlateEditor,
-  type: string,
-  options: InsertBlockOptions = {}
-) => {
-  const { upsert = false } = options;
+export const insertBlock = (editor: PlateEditor, type: string, options: InsertBlockOptions = {}) => {
+  const { upsert = false } = options
 
   editor.tf.withoutNormalizing(() => {
-    const block = editor.api.block();
+    const block = editor.api.block()
 
-    if (!block) return;
+    if (!block) return
 
-    const [currentNode, path] = block;
-    const isCurrentBlockEmpty = editor.api.isEmpty(currentNode);
-    const currentBlockType = getBlockType(currentNode);
+    const [currentNode, path] = block
+    const isCurrentBlockEmpty = editor.api.isEmpty(currentNode)
+    const currentBlockType = getBlockType(currentNode)
 
-    const isSameBlockType = type === currentBlockType;
+    const isSameBlockType = type === currentBlockType
 
     if (upsert && isCurrentBlockEmpty && isSameBlockType) {
-      return;
+      return
     }
 
     if (type === KEYS.blockquote) {
-      const insertPath = PathApi.next(path);
+      const insertPath = PathApi.next(path)
 
-      editor.tf.insertNodes(createBlockquote(editor), { at: insertPath });
+      editor.tf.insertNodes(createBlockquote(editor), { at: insertPath })
 
       if (!isSameBlockType && isCurrentBlockEmpty) {
-        editor.getApi(SuggestionPlugin).suggestion.withoutSuggestions(() => {
-          editor.tf.removeNodes({ at: path });
-        });
+        editor.tf.removeNodes({ at: path })
       }
 
-      selectBlockquoteStart(
-        editor,
-        isCurrentBlockEmpty && !isSameBlockType ? path : insertPath
-      );
+      selectBlockquoteStart(editor, isCurrentBlockEmpty && !isSameBlockType ? path : insertPath)
 
-      return;
+      return
     }
     if (type in insertBlockMap) {
-      insertBlockMap[type](editor, type);
+      insertBlockMap[type](editor, type)
     } else {
       editor.tf.insertNodes(editor.api.create.block({ type }), {
         at: PathApi.next(path),
-        select: true,
-      });
+        select: true
+      })
     }
 
     if (!isSameBlockType) {
-      editor.getApi(SuggestionPlugin).suggestion.withoutSuggestions(() => {
-        editor.tf.removeNodes({ previousEmptyBlock: true });
-      });
+      editor.tf.removeNodes({ previousEmptyBlock: true })
     }
-  });
-};
+  })
+}
 
 export const insertInlineElement = (editor: PlateEditor, type: string) => {
   if (insertInlineMap[type]) {
-    insertInlineMap[type](editor, type);
+    insertInlineMap[type](editor, type)
   }
-};
+}
 
-const setList = (
-  editor: PlateEditor,
-  type: string,
-  entry: NodeEntry<TElement>
-) => {
+const setList = (editor: PlateEditor, type: string, entry: NodeEntry<TElement>) => {
   editor.tf.setNodes(
     editor.api.create.block({
       indent: 1,
-      listStyleType: type,
+      listStyleType: type
     }),
     {
-      at: entry[1],
+      at: entry[1]
     }
-  );
-};
+  )
+}
 
-const setBlockMap: Record<
-  string,
-  (editor: PlateEditor, type: string, entry: NodeEntry<TElement>) => void
-> = {
+const setBlockMap: Record<string, (editor: PlateEditor, type: string, entry: NodeEntry<TElement>) => void> = {
   [KEYS.listTodo]: setList,
   [KEYS.ol]: setList,
   [KEYS.ul]: setList,
   [ACTION_THREE_COLUMNS]: (editor) => toggleColumnGroup(editor, { columns: 3 }),
-  [KEYS.codeBlock]: (editor) => toggleCodeBlock(editor),
-};
+  [KEYS.codeBlock]: (editor) => toggleCodeBlock(editor)
+}
 
-export const setBlockType = (
-  editor: PlateEditor,
-  type: string,
-  { at }: { at?: Path } = {}
-) => {
+export const setBlockType = (editor: PlateEditor, type: string, { at }: { at?: Path } = {}) => {
   editor.tf.withoutNormalizing(() => {
+    //* code lines only live in a code block, so lift them out before changing type
+    if (!at && type !== KEYS.codeBlock && editor.api.some({ match: { type: KEYS.codeBlock } })) {
+      unwrapCodeBlock(editor)
+    }
+    //* the menu shows quote as the type, so picking another one leaves the quote
+    if (!at && type !== KEYS.blockquote && editor.api.some({ match: { type: KEYS.blockquote } })) {
+      editor.tf.unwrapNodes({ match: { type: KEYS.blockquote }, split: true })
+    }
+
     if (type === KEYS.blockquote) {
-      const target = at ?? editor.selection;
+      const target = at ?? editor.selection
 
       if (!target || editor.api.some({ at: target, match: { type } })) {
-        return;
+        return
       }
 
       editor.tf.toggleBlock(type, {
         ...(at ? { at } : {}),
-        wrap: true,
-      });
+        wrap: true
+      })
 
-      return;
+      return
     }
 
     const setEntry = (entry: NodeEntry<TElement>) => {
-      const [node, path] = entry;
+      const [node, path] = entry
 
       if (node[KEYS.listType]) {
-        editor.tf.unsetNodes([KEYS.listType, 'indent'], { at: path });
+        editor.tf.unsetNodes([KEYS.listType, 'indent'], { at: path })
       }
       if (type in setBlockMap) {
-        return setBlockMap[type](editor, type, entry);
+        return setBlockMap[type](editor, type, entry)
       }
       if (node.type !== type) {
-        editor.tf.setNodes({ type }, { at: path });
-      }
-    };
-
-    if (at) {
-      const entry = editor.api.node<TElement>(at);
-
-      if (entry) {
-        setEntry(entry);
-
-        return;
+        editor.tf.setNodes({ type }, { at: path })
       }
     }
 
-    const entries = editor.api.blocks({ mode: 'lowest' });
+    if (at) {
+      const entry = editor.api.node<TElement>(at)
+
+      if (entry) {
+        setEntry(entry)
+
+        return
+      }
+    }
+
+    const entries = editor.api.blocks({ mode: 'lowest' })
 
     entries.forEach((entry) => {
-      setEntry(entry);
-    });
-  });
-};
+      setEntry(entry)
+    })
+  })
+}
 
 export const getBlockType = (block: TElement) => {
   if (block[KEYS.listType]) {
     if (block[KEYS.listType] === KEYS.ol) {
-      return KEYS.ol;
+      return KEYS.ol
     }
     if (block[KEYS.listType] === KEYS.listTodo) {
-      return KEYS.listTodo;
+      return KEYS.listTodo
     }
-    return KEYS.ul;
+    return KEYS.ul
   }
 
-  return block.type;
-};
+  return block.type
+}
+
+//! slate can think it still has focus and skip its own focus call, so the dom caret is set by hand
+export const restoreEditorFocus = (editor: PlateEditor) => {
+  //* waits a frame so a menu closing first can't take focus back
+  requestAnimationFrame(() => {
+    const range = editor.selection && editor.api.toDOMRange(editor.selection)
+    editor.api.toDOMNode(editor)?.focus({ preventScroll: true })
+    if (!range) return
+    window.getSelection()?.removeAllRanges()
+    window.getSelection()?.addRange(range)
+  })
+}

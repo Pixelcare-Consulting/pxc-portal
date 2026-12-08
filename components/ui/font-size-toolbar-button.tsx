@@ -93,7 +93,7 @@ export function FontSizeToolbarButton() {
 
   return (
     <div className="flex h-7 items-center gap-1 rounded-md bg-muted/60 p-0">
-      <ToolbarButton onClick={() => handleFontSizeChange(-1)}>
+      <ToolbarButton tooltip="Decrease font size" onClick={() => handleFontSizeChange(-1)}>
         <Minus />
       </ToolbarButton>
 
@@ -146,7 +146,7 @@ export function FontSizeToolbarButton() {
         </PopoverContent>
       </Popover>
 
-      <ToolbarButton onClick={() => handleFontSizeChange(1)}>
+      <ToolbarButton tooltip="Increase font size" onClick={() => handleFontSizeChange(1)}>
         <Plus />
       </ToolbarButton>
     </div>

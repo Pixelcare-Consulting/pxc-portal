@@ -1,8 +1,8 @@
-'use client';
+'use client'
 
-import * as React from 'react';
+import * as React from 'react'
 
-import type { PointRef, TElement } from 'platejs';
+import type { PointRef, TElement } from 'platejs'
 
 import {
   type ComboboxItemProps,
@@ -15,61 +15,45 @@ import {
   ComboboxRow,
   Portal,
   useComboboxContext,
-  useComboboxStore,
-} from '@ariakit/react';
-import { filterWords } from '@platejs/combobox';
-import {
-  type UseComboboxInputResult,
-  useComboboxInput,
-  useHTMLInputCursorState,
-} from '@platejs/combobox/react';
-import { cva } from 'class-variance-authority';
-import { useComposedRef, useEditorRef } from 'platejs/react';
+  useComboboxStore
+} from '@ariakit/react'
+import { filterWords } from '@platejs/combobox'
+import { type UseComboboxInputResult, useComboboxInput, useHTMLInputCursorState } from '@platejs/combobox/react'
+import { cva } from 'class-variance-authority'
+import { useComposedRef, useEditorRef } from 'platejs/react'
 
-import { cn } from '@/lib/utils';
+import { cn } from '@/lib/utils'
 
-type FilterFn = (
-  item: { value: string; group?: string; keywords?: string[]; label?: string },
-  search: string
-) => boolean;
+type FilterFn = (item: { value: string; group?: string; keywords?: string[]; label?: string }, search: string) => boolean
 
 type InlineComboboxContextValue = {
-  filter: FilterFn | false;
-  inputProps: UseComboboxInputResult['props'];
-  inputRef: React.RefObject<HTMLInputElement | null>;
-  removeInput: UseComboboxInputResult['removeInput'];
-  showTrigger: boolean;
-  trigger: string;
-  setHasEmpty: (hasEmpty: boolean) => void;
-};
+  filter: FilterFn | false
+  inputProps: UseComboboxInputResult['props']
+  inputRef: React.RefObject<HTMLInputElement | null>
+  removeInput: UseComboboxInputResult['removeInput']
+  showTrigger: boolean
+  trigger: string
+  setHasEmpty: (hasEmpty: boolean) => void
+}
 
-const InlineComboboxContext = React.createContext<InlineComboboxContextValue>(
-  null as unknown as InlineComboboxContextValue
-);
+const InlineComboboxContext = React.createContext<InlineComboboxContextValue>(null as unknown as InlineComboboxContextValue)
 
-const defaultFilter: FilterFn = (
-  { group, keywords = [], label, value },
-  search
-) => {
-  const uniqueTerms = new Set(
-    [value, ...keywords, group, label].filter(Boolean)
-  );
+const defaultFilter: FilterFn = ({ group, keywords = [], label, value }, search) => {
+  const uniqueTerms = new Set([value, ...keywords, group, label].filter(Boolean))
 
-  return Array.from(uniqueTerms).some((keyword) =>
-    filterWords(keyword!, search)
-  );
-};
+  return Array.from(uniqueTerms).some((keyword) => filterWords(keyword!, search))
+}
 
 type InlineComboboxProps = {
-  children: React.ReactNode;
-  element: TElement;
-  trigger: string;
-  filter?: FilterFn | false;
-  hideWhenNoValue?: boolean;
-  showTrigger?: boolean;
-  value?: string;
-  setValue?: (value: string) => void;
-};
+  children: React.ReactNode
+  element: TElement
+  trigger: string
+  filter?: FilterFn | false
+  hideWhenNoValue?: boolean
+  showTrigger?: boolean
+  value?: string
+  setValue?: (value: string) => void
+}
 
 const InlineCombobox = ({
   children,
@@ -79,66 +63,66 @@ const InlineCombobox = ({
   setValue: setValueProp,
   showTrigger = true,
   trigger,
-  value: valueProp,
+  value: valueProp
 }: InlineComboboxProps) => {
-  const editor = useEditorRef();
-  const inputRef = React.useRef<HTMLInputElement>(null);
-  const cursorState = useHTMLInputCursorState(inputRef);
+  const editor = useEditorRef()
+  const inputRef = React.useRef<HTMLInputElement>(null)
+  const cursorState = useHTMLInputCursorState(inputRef)
 
-  const [valueState, setValueState] = React.useState('');
-  const hasValueProp = valueProp !== undefined;
-  const value = hasValueProp ? valueProp : valueState;
+  const [valueState, setValueState] = React.useState('')
+  const hasValueProp = valueProp !== undefined
+  const value = hasValueProp ? valueProp : valueState
 
   // Check if current user is the creator of this element (for Yjs collaboration)
   const isCreator = React.useMemo(() => {
-    const elementUserId = (element as any).userId;
-    const currentUserId = editor.meta.userId;
+    const elementUserId = (element as any).userId
+    const currentUserId = editor.meta.userId
 
     // If no userId (backwards compatibility or non-Yjs), allow
-    if (!elementUserId) return true;
+    if (!elementUserId) return true
 
-    return elementUserId === currentUserId;
-  }, [editor.meta.userId, element]);
+    return elementUserId === currentUserId
+  }, [editor.meta.userId, element])
 
   const setValue = React.useCallback(
     (newValue: string) => {
-      setValueProp?.(newValue);
+      setValueProp?.(newValue)
 
       if (!hasValueProp) {
-        setValueState(newValue);
+        setValueState(newValue)
       }
     },
     [setValueProp, hasValueProp]
-  );
+  )
 
   /**
    * Track the point just before the input element so we know where to
    * insertText if the combobox closes due to a selection change.
    */
-  const insertPointRef = React.useRef<PointRef | null>(null);
+  const insertPointRef = React.useRef<PointRef | null>(null)
 
   React.useEffect(() => {
-    insertPointRef.current?.unref();
-    insertPointRef.current = null;
+    insertPointRef.current?.unref()
+    insertPointRef.current = null
 
-    const path = editor.api.findPath(element);
+    const path = editor.api.findPath(element)
 
-    if (!path) return;
+    if (!path) return
 
-    const point = editor.api.before(path);
+    const point = editor.api.before(path)
 
-    if (!point) return;
+    if (!point) return
 
-    const pointRef = editor.api.pointRef(point);
-    insertPointRef.current = pointRef;
+    const pointRef = editor.api.pointRef(point)
+    insertPointRef.current = pointRef
 
     return () => {
       if (insertPointRef.current === pointRef) {
-        insertPointRef.current = null;
+        insertPointRef.current = null
       }
-      pointRef.unref();
-    };
-  }, [editor, element]);
+      pointRef.unref()
+    }
+  }, [editor, element])
 
   const { props: inputProps, removeInput } = useComboboxInput({
     cancelInputOnBlur: true,
@@ -148,19 +132,19 @@ const InlineCombobox = ({
     onCancelInput: (cause) => {
       if (cause !== 'backspace') {
         editor.tf.insertText(trigger + value, {
-          at: insertPointRef.current?.current ?? undefined,
-        });
+          at: insertPointRef.current?.current ?? undefined
+        })
       }
       if (cause === 'arrowLeft' || cause === 'arrowRight') {
         editor.tf.move({
           distance: 1,
-          reverse: cause === 'arrowLeft',
-        });
+          reverse: cause === 'arrowLeft'
+        })
       }
-    },
-  });
+    }
+  })
 
-  const [hasEmpty, setHasEmpty] = React.useState(false);
+  const [hasEmpty, setHasEmpty] = React.useState(false)
 
   const contextValue: InlineComboboxContextValue = React.useMemo(
     () => ({
@@ -170,25 +154,17 @@ const InlineCombobox = ({
       removeInput,
       setHasEmpty,
       showTrigger,
-      trigger,
+      trigger
     }),
-    [
-      trigger,
-      showTrigger,
-      filter,
-      inputRef,
-      inputProps,
-      removeInput,
-      setHasEmpty,
-    ]
-  );
+    [trigger, showTrigger, filter, inputRef, inputProps, removeInput, setHasEmpty]
+  )
 
   const store = useComboboxStore({
     // open: ,
-    setValue: (newValue) => React.startTransition(() => setValue(newValue)),
-  });
+    setValue: (newValue) => React.startTransition(() => setValue(newValue))
+  })
 
-  const items = store.useState('items');
+  const items = store.useState('items')
 
   /**
    * If there is no active ID and the list of items changes, select the first
@@ -196,45 +172,52 @@ const InlineCombobox = ({
    */
   React.useEffect(() => {
     if (!store.getState().activeId) {
-      store.setActiveId(store.first());
+      store.setActiveId(store.first())
     }
-  }, [items, store]);
+  }, [items, store])
 
   return (
     <span contentEditable={false}>
-      <ComboboxProvider
-        open={
-          (items.length > 0 || hasEmpty) &&
-          (!hideWhenNoValue || value.length > 0)
-        }
-        store={store}
-      >
-        <InlineComboboxContext.Provider value={contextValue}>
-          {children}
-        </InlineComboboxContext.Provider>
+      <ComboboxProvider open={(items.length > 0 || hasEmpty) && (!hideWhenNoValue || value.length > 0)} store={store}>
+        <InlineComboboxContext.Provider value={contextValue}>{children}</InlineComboboxContext.Provider>
       </ComboboxProvider>
     </span>
-  );
-};
+  )
+}
 
 const InlineComboboxInput = ({
   className,
   ref: propRef,
   ...props
 }: React.HTMLAttributes<HTMLInputElement> & {
-  ref?: React.RefObject<HTMLInputElement | null>;
+  ref?: React.RefObject<HTMLInputElement | null>
 }) => {
-  const {
-    inputProps,
-    inputRef: contextRef,
-    showTrigger,
-    trigger,
-  } = React.useContext(InlineComboboxContext);
+  const { inputProps, inputRef: contextRef, showTrigger, trigger } = React.useContext(InlineComboboxContext)
 
-  const store = useComboboxContext()!;
-  const value = store.useState('value');
+  const editor = useEditorRef()
+  const store = useComboboxContext()!
+  const value = store.useState('value')
 
-  const ref = useComposedRef(propRef, contextRef);
+  const ref = useComposedRef(propRef, contextRef)
+
+  //! slate reads every selectionchange and pulls the caret out of this input, so keep its own to itself
+  React.useEffect(() => {
+    //* window capture runs before slate's document listener
+    const handleSelectionChange = (event: Event) => {
+      if (contextRef.current && document.activeElement === contextRef.current) event.stopPropagation()
+    }
+
+    window.addEventListener('selectionchange', handleSelectionChange, true)
+
+    return () => {
+      window.removeEventListener('selectionchange', handleSelectionChange, true)
+
+      //* slate missed the blur, so its own focus call is a no-op and the caret lands on the page
+      requestAnimationFrame(() => {
+        if (document.activeElement === document.body) editor.api.toDOMNode(editor)?.focus({ preventScroll: true })
+      })
+    }
+  }, [contextRef, editor])
 
   /**
    * To create an auto-resizing input, we render a visually hidden span
@@ -247,20 +230,15 @@ const InlineComboboxInput = ({
     <>
       {showTrigger && trigger}
 
-      <span className="relative min-h-[1lh]">
-        <span
-          className="invisible overflow-hidden text-nowrap"
-          aria-hidden="true"
-        >
+      {/* the padding gives an empty input room for its caret, at zero width it looks unfocused */}
+      <span className='relative min-h-[1lh] pr-0.5'>
+        <span className='invisible overflow-hidden text-nowrap' aria-hidden='true'>
           {value || '\u200B'}
         </span>
 
         <Combobox
           ref={ref}
-          className={cn(
-            'absolute top-0 left-0 size-full bg-transparent outline-none',
-            className
-          )}
+          className={cn('absolute top-0 left-0 size-full bg-transparent outline-none', className)}
           value={value}
           autoSelect
           {...inputProps}
@@ -268,65 +246,67 @@ const InlineComboboxInput = ({
         />
       </span>
     </>
-  );
-};
+  )
+}
 
-InlineComboboxInput.displayName = 'InlineComboboxInput';
+InlineComboboxInput.displayName = 'InlineComboboxInput'
 
-const InlineComboboxContent: typeof ComboboxPopover = ({
-  className,
-  ...props
-}) => {
+const InlineComboboxContent: typeof ComboboxPopover = ({ className, ...props }) => {
   // Portal prevents CSS from leaking into popover
-  const store = useComboboxContext();
+  const store = useComboboxContext()
+  const editor = useEditorRef()
+
+  //! inside a dialog the popup mounts in the dialog, the body is blocked by its focus trap
+  //! ariakit needs this memoized, a new function each render rebuilds the portal and drops typed keys
+  const getPortalElement = React.useCallback(
+    () => editor.api.toDOMNode(editor)?.closest<HTMLElement>('[role="dialog"]') ?? document.body,
+    [editor]
+  )
 
   function handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
-    if (!store) return;
+    if (!store) return
 
-    const state = store.getState();
-    const { items, activeId } = state;
+    const state = store.getState()
+    const { items, activeId } = state
 
-    if (!items.length) return;
+    if (!items.length) return
 
-    const currentIndex = items.findIndex((item) => item.id === activeId);
+    const currentIndex = items.findIndex((item) => item.id === activeId)
 
     if (event.key === 'ArrowUp' && currentIndex <= 0) {
-      event.preventDefault();
-      store.setActiveId(store.last());
+      event.preventDefault()
+      store.setActiveId(store.last())
     } else if (event.key === 'ArrowDown' && currentIndex >= items.length - 1) {
-      event.preventDefault();
-      store.setActiveId(store.first());
+      event.preventDefault()
+      store.setActiveId(store.first())
     }
   }
 
   return (
-    <Portal>
+    <Portal portalElement={getPortalElement}>
       <ComboboxPopover
-        className={cn(
-          'z-500 max-h-[288px] w-[300px] overflow-y-auto rounded-md bg-popover shadow-md',
-          className
-        )}
+        className={cn('bg-popover z-500 max-h-[288px] w-[300px] overflow-y-auto rounded-md shadow-md', className)}
         onKeyDownCapture={handleKeyDown}
         {...props}
       />
     </Portal>
-  );
-};
+  )
+}
 
 const comboboxItemVariants = cva(
   'relative mx-1 flex h-[28px] select-none items-center rounded-sm px-2 text-foreground text-sm outline-none [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0',
   {
     defaultVariants: {
-      interactive: true,
+      interactive: true
     },
     variants: {
       interactive: {
         false: '',
-        true: 'cursor-pointer transition-colors hover:bg-accent hover:text-accent-foreground data-[active-item=true]:bg-accent data-[active-item=true]:text-accent-foreground',
-      },
-    },
+        true: 'cursor-pointer transition-colors hover:bg-accent hover:text-accent-foreground data-[active-item=true]:bg-accent data-[active-item=true]:text-accent-foreground'
+      }
+    }
   }
-);
+)
 
 const InlineComboboxItem = ({
   className,
@@ -337,98 +317,66 @@ const InlineComboboxItem = ({
   onClick,
   ...props
 }: {
-  focusEditor?: boolean;
-  group?: string;
-  keywords?: string[];
-  label?: string;
+  focusEditor?: boolean
+  group?: string
+  keywords?: string[]
+  label?: string
 } & ComboboxItemProps &
   Required<Pick<ComboboxItemProps, 'value'>>) => {
-  const { value } = props;
+  const { value } = props
 
-  const { filter, removeInput } = React.useContext(InlineComboboxContext);
+  const { filter, removeInput } = React.useContext(InlineComboboxContext)
 
-  const store = useComboboxContext()!;
+  const store = useComboboxContext()!
 
   // Optimization: Do not subscribe to value if filter is false
-  const search = filter && store.useState('value');
+  const search = filter && store.useState('value')
 
   const visible = React.useMemo(
-    () =>
-      !filter || filter({ group, keywords, label, value }, search as string),
+    () => !filter || filter({ group, keywords, label, value }, search as string),
     [filter, group, keywords, label, value, search]
-  );
+  )
 
-  if (!visible) return null;
+  if (!visible) return null
 
   return (
     <ComboboxItem
       className={cn(comboboxItemVariants(), className)}
       onClick={(event) => {
-        removeInput(focusEditor);
-        onClick?.(event);
+        removeInput(focusEditor)
+        onClick?.(event)
       }}
       {...props}
     />
-  );
-};
-
-const InlineComboboxEmpty = ({
-  children,
-  className,
-}: React.HTMLAttributes<HTMLDivElement>) => {
-  const { setHasEmpty } = React.useContext(InlineComboboxContext);
-  const store = useComboboxContext()!;
-  const items = store.useState('items');
-
-  React.useEffect(() => {
-    setHasEmpty(true);
-
-    return () => {
-      setHasEmpty(false);
-    };
-  }, [setHasEmpty]);
-
-  if (items.length > 0) return null;
-
-  return (
-    <div
-      className={cn(comboboxItemVariants({ interactive: false }), className)}
-    >
-      {children}
-    </div>
-  );
-};
-
-const InlineComboboxRow = ComboboxRow;
-
-function InlineComboboxGroup({
-  className,
-  ...props
-}: React.ComponentProps<typeof ComboboxGroup>) {
-  return (
-    <ComboboxGroup
-      {...props}
-      className={cn(
-        'hidden not-last:border-b py-1.5 [&:has([role=option])]:block',
-        className
-      )}
-    />
-  );
+  )
 }
 
-function InlineComboboxGroupLabel({
-  className,
-  ...props
-}: React.ComponentProps<typeof ComboboxGroupLabel>) {
-  return (
-    <ComboboxGroupLabel
-      {...props}
-      className={cn(
-        'mt-1.5 mb-2 px-3 font-medium text-muted-foreground text-xs',
-        className
-      )}
-    />
-  );
+const InlineComboboxEmpty = ({ children, className }: React.HTMLAttributes<HTMLDivElement>) => {
+  const { setHasEmpty } = React.useContext(InlineComboboxContext)
+  const store = useComboboxContext()!
+  const items = store.useState('items')
+
+  React.useEffect(() => {
+    setHasEmpty(true)
+
+    return () => {
+      setHasEmpty(false)
+    }
+  }, [setHasEmpty])
+
+  if (items.length > 0) return null
+
+  return <div className={cn(comboboxItemVariants({ interactive: false }), className)}>{children}</div>
+}
+
+const InlineComboboxRow = ComboboxRow
+
+function InlineComboboxGroup({ className, ...props }: React.ComponentProps<typeof ComboboxGroup>) {
+  return <ComboboxGroup {...props} className={cn('hidden py-1.5 not-last:border-b [&:has([role=option])]:block', className)} />
+}
+
+function InlineComboboxGroupLabel({ className, ...props }: React.ComponentProps<typeof ComboboxGroupLabel>) {
+  return <ComboboxGroupLabel {...props} className={cn('text-muted-foreground mt-1.5 mb-2 px-3 text-xs font-medium', className)} />
 }
 
 export {
@@ -439,5 +387,5 @@ export {
   InlineComboboxGroupLabel,
   InlineComboboxInput,
   InlineComboboxItem,
-  InlineComboboxRow,
-};
+  InlineComboboxRow
+}

@@ -4,7 +4,11 @@ import { faker } from '@faker-js/faker'
 import { logger } from '@/lib/logger'
 
 import db from '@/lib/db'
-import { action } from '@/lib/safe-action'
+import { action, authenticationMiddleware } from '@/lib/safe-action'
+import { syncEditorAttachments } from '@/lib/file-attachment-server'
+import { getRichTextPlainText } from '@/lib/rich-text'
+import { exampleRichTextFormSchema } from '@/schema/example-rich-text'
+import { FILE_ATTACHMENT_MODULES } from '@/constants/file-attachment'
 import { DataTableParams, dataTableParamsSchema } from '@/schema/data-table'
 import { Prisma } from '@/prisma/generated/client'
 import { DEFAULT_PAGINATION_PAGE_INDEX, DEFAULT_PAGINATION_PAGE_SIZE } from '@/constants/data-table'
@@ -127,3 +131,28 @@ export default async function seedDataTableTestData() {
 }
 
 export const seedDataTableTestDataClient = action.action(async () => seedDataTableTestData())
+
+//* stands in for a module upsert, so the rich text test page can check save clean up
+export const saveExampleRichTextClient = action
+  .use(authenticationMiddleware)
+  .inputSchema(exampleRichTextFormSchema)
+  .action(async ({ ctx, parsedInput }) => {
+    const actionTag = 'SAVE_EXAMPLE_RICH_TEXT'
+    const { body, notes } = parsedInput
+
+    try {
+      await db.$transaction(async (tx) => {
+        const uploadKey = FILE_ATTACHMENT_MODULES.OPPORTUNITY_ACTIVITIES
+        const referenceId = 'example'
+
+        //* both editors share one record, so their files are synced together
+        await syncEditorAttachments(tx, { uploadKey, referenceId, content: [...(body ?? []), ...(notes ?? [])], ability: ctx.ability })
+      })
+
+      return { status: 200, message: 'Saved!', action: actionTag, data: { body, notes, bodyText: getRichTextPlainText(body) } }
+    } catch (err: any) {
+      logger.error(err, `[${actionTag}_ERROR]:`)
+
+      return { error: true, status: 500, message: err instanceof Error ? err.message : 'Something went wrong!', action: actionTag }
+    }
+  })

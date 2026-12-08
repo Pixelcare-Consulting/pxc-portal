@@ -5,7 +5,7 @@ import * as React from 'react';
 import type { DropdownMenuProps } from '@radix-ui/react-dropdown-menu';
 
 import { LineHeightPlugin } from '@platejs/basic-styles/react';
-import { DropdownMenuItemIndicator } from '@radix-ui/react-dropdown-menu';
+import { DropdownMenu as DropdownMenuPrimitive } from 'radix-ui';
 import { CheckIcon, WrapText } from 'lucide-react';
 import { useEditorRef, useSelectionFragmentProp } from 'platejs/react';
 
@@ -39,7 +39,7 @@ export function LineHeightToolbarButton(props: DropdownMenuProps) {
         </ToolbarButton>
       </DropdownMenuTrigger>
 
-      <DropdownMenuContent className="min-w-0" align="start">
+      <DropdownMenuContent className="w-auto min-w-0" align="start">
         <DropdownMenuRadioGroup
           value={value}
           onValueChange={(newValue) => {
@@ -56,9 +56,9 @@ export function LineHeightToolbarButton(props: DropdownMenuProps) {
               value={value}
             >
               <span className="pointer-events-none absolute right-2 flex size-3.5 items-center justify-center">
-                <DropdownMenuItemIndicator>
+                <DropdownMenuPrimitive.ItemIndicator>
                   <CheckIcon />
-                </DropdownMenuItemIndicator>
+                </DropdownMenuPrimitive.ItemIndicator>
               </span>
               {value}
             </DropdownMenuRadioItem>

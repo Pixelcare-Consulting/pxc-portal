@@ -1,16 +1,15 @@
-'use client';
+'use client'
 
 import {
   BoldRules,
   CodeRules,
-  HighlightRules,
   ItalicRules,
   MarkComboRules,
   StrikethroughRules,
   SubscriptRules,
   SuperscriptRules,
-  UnderlineRules,
-} from '@platejs/basic-nodes';
+  UnderlineRules
+} from '@platejs/basic-nodes'
 import {
   BoldPlugin,
   CodePlugin,
@@ -20,12 +19,12 @@ import {
   StrikethroughPlugin,
   SubscriptPlugin,
   SuperscriptPlugin,
-  UnderlinePlugin,
-} from '@platejs/basic-nodes/react';
+  UnderlinePlugin
+} from '@platejs/basic-nodes/react'
 
-import { CodeLeaf } from '@/components/ui/code-node';
-import { HighlightLeaf } from '@/components/ui/highlight-node';
-import { KbdLeaf } from '@/components/ui/kbd-node';
+import { CodeLeaf } from '@/components/ui/code-node'
+import { HighlightLeaf } from '@/components/ui/highlight-node'
+import { KbdLeaf } from '@/components/ui/kbd-node'
 
 export const BasicMarksKit = [
   BoldPlugin.configure({
@@ -35,42 +34,36 @@ export const BasicMarksKit = [
       MarkComboRules.markdown({ variant: 'boldItalic' }),
       MarkComboRules.markdown({ variant: 'boldUnderline' }),
       MarkComboRules.markdown({ variant: 'boldItalicUnderline' }),
-      MarkComboRules.markdown({ variant: 'italicUnderline' }),
-    ],
+      MarkComboRules.markdown({ variant: 'italicUnderline' })
+    ]
   }),
   ItalicPlugin.configure({
-    inputRules: [
-      ItalicRules.markdown({ variant: '*' }),
-      ItalicRules.markdown({ variant: '_' }),
-    ],
+    inputRules: [ItalicRules.markdown({ variant: '*' }), ItalicRules.markdown({ variant: '_' })]
   }),
   UnderlinePlugin.configure({
-    inputRules: [UnderlineRules.markdown()],
+    inputRules: [UnderlineRules.markdown()]
   }),
   CodePlugin.configure({
     inputRules: [CodeRules.markdown()],
     node: { component: CodeLeaf },
-    shortcuts: { toggle: { keys: 'mod+e' } },
+    shortcuts: { toggle: { keys: 'mod+e' } }
   }),
   StrikethroughPlugin.configure({
     inputRules: [StrikethroughRules.markdown()],
-    shortcuts: { toggle: { keys: 'mod+shift+x' } },
+    shortcuts: { toggle: { keys: 'mod+shift+x' } }
   }),
   SubscriptPlugin.configure({
     inputRules: [SubscriptRules.markdown()],
-    shortcuts: { toggle: { keys: 'mod+comma' } },
+    shortcuts: { toggle: { keys: 'mod+comma' } }
   }),
   SuperscriptPlugin.configure({
     inputRules: [SuperscriptRules.markdown()],
-    shortcuts: { toggle: { keys: 'mod+period' } },
+    shortcuts: { toggle: { keys: 'mod+period' } }
   }),
+  //* no markdown rule, == is common in plain text, the toolbar and mod+shift+h still highlight
   HighlightPlugin.configure({
-    inputRules: [
-      HighlightRules.markdown({ variant: '==' }),
-      HighlightRules.markdown({ variant: '≡' }),
-    ],
     node: { component: HighlightLeaf },
-    shortcuts: { toggle: { keys: 'mod+shift+h' } },
+    shortcuts: { toggle: { keys: 'mod+shift+h' } }
   }),
-  KbdPlugin.withComponent(KbdLeaf),
-];
+  KbdPlugin.withComponent(KbdLeaf)
+]

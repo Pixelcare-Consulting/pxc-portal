@@ -1,56 +1,34 @@
-'use client';
+'use client'
 
-import * as React from 'react';
+import * as React from 'react'
 
-import { ListStyleType, someList, toggleList } from '@platejs/list';
-import {
-  useIndentTodoToolBarButton,
-  useIndentTodoToolBarButtonState,
-} from '@platejs/list/react';
-import { List, ListOrdered, ListTodoIcon } from 'lucide-react';
-import { useEditorRef, useEditorSelector } from 'platejs/react';
+import { ListStyleType, someList, toggleList } from '@platejs/list'
+import { useIndentTodoToolBarButton, useIndentTodoToolBarButtonState } from '@platejs/list/react'
+import { List, ListOrdered, ListTodoIcon } from 'lucide-react'
+import { useEditorRef, useEditorSelector } from 'platejs/react'
 
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 
-import {
-  ToolbarButton,
-  ToolbarSplitButton,
-  ToolbarSplitButtonPrimary,
-  ToolbarSplitButtonSecondary,
-} from './toolbar';
+import { ToolbarButton, ToolbarSplitButton, ToolbarSplitButtonPrimary, ToolbarSplitButtonSecondary } from './toolbar'
 
 export function BulletedListToolbarButton() {
-  const editor = useEditorRef();
-  const [open, setOpen] = React.useState(false);
+  const editor = useEditorRef()
+  const [open, setOpen] = React.useState(false)
 
-  const pressed = useEditorSelector(
-    (editor) =>
-      someList(editor, [
-        ListStyleType.Disc,
-        ListStyleType.Circle,
-        ListStyleType.Square,
-      ]),
-    []
-  );
+  const pressed = useEditorSelector((editor) => someList(editor, [ListStyleType.Disc, ListStyleType.Circle, ListStyleType.Square]), [])
 
   return (
-    <ToolbarSplitButton pressed={open}>
+    <ToolbarSplitButton pressed={open} tooltip='Bulleted list'>
       <ToolbarSplitButtonPrimary
-        className="data-[state=on]:bg-accent data-[state=on]:text-accent-foreground"
+        className='data-[state=on]:bg-primary/15 data-[state=on]:text-primary'
         onClick={() => {
           toggleList(editor, {
-            listStyleType: ListStyleType.Disc,
-          });
+            listStyleType: ListStyleType.Disc
+          })
         }}
         data-state={pressed ? 'on' : 'off'}
       >
-        <List className="size-4" />
+        <List className='size-4' />
       </ToolbarSplitButtonPrimary>
 
       <DropdownMenu open={open} onOpenChange={setOpen} modal={false}>
@@ -58,41 +36,41 @@ export function BulletedListToolbarButton() {
           <ToolbarSplitButtonSecondary />
         </DropdownMenuTrigger>
 
-        <DropdownMenuContent align="start" alignOffset={-32}>
+        <DropdownMenuContent className='w-auto' align='start' alignOffset={-32}>
           <DropdownMenuGroup>
             <DropdownMenuItem
               onClick={() =>
                 toggleList(editor, {
-                  listStyleType: ListStyleType.Disc,
+                  listStyleType: ListStyleType.Disc
                 })
               }
             >
-              <div className="flex items-center gap-2">
-                <div className="size-2 rounded-full border border-current bg-current" />
+              <div className='flex items-center gap-2'>
+                <div className='size-2 rounded-full border border-current bg-current' />
                 Default
               </div>
             </DropdownMenuItem>
             <DropdownMenuItem
               onClick={() =>
                 toggleList(editor, {
-                  listStyleType: ListStyleType.Circle,
+                  listStyleType: ListStyleType.Circle
                 })
               }
             >
-              <div className="flex items-center gap-2">
-                <div className="size-2 rounded-full border border-current" />
+              <div className='flex items-center gap-2'>
+                <div className='size-2 rounded-full border border-current' />
                 Circle
               </div>
             </DropdownMenuItem>
             <DropdownMenuItem
               onClick={() =>
                 toggleList(editor, {
-                  listStyleType: ListStyleType.Square,
+                  listStyleType: ListStyleType.Square
                 })
               }
             >
-              <div className="flex items-center gap-2">
-                <div className="size-2 border border-current bg-current" />
+              <div className='flex items-center gap-2'>
+                <div className='size-2 border border-current bg-current' />
                 Square
               </div>
             </DropdownMenuItem>
@@ -100,12 +78,12 @@ export function BulletedListToolbarButton() {
         </DropdownMenuContent>
       </DropdownMenu>
     </ToolbarSplitButton>
-  );
+  )
 }
 
 export function NumberedListToolbarButton() {
-  const editor = useEditorRef();
-  const [open, setOpen] = React.useState(false);
+  const editor = useEditorRef()
+  const [open, setOpen] = React.useState(false)
 
   const pressed = useEditorSelector(
     (editor) =>
@@ -114,23 +92,23 @@ export function NumberedListToolbarButton() {
         ListStyleType.LowerAlpha,
         ListStyleType.UpperAlpha,
         ListStyleType.LowerRoman,
-        ListStyleType.UpperRoman,
+        ListStyleType.UpperRoman
       ]),
     []
-  );
+  )
 
   return (
-    <ToolbarSplitButton pressed={open}>
+    <ToolbarSplitButton pressed={open} tooltip='Numbered list'>
       <ToolbarSplitButtonPrimary
-        className="data-[state=on]:bg-accent data-[state=on]:text-accent-foreground"
+        className='data-[state=on]:bg-primary/15 data-[state=on]:text-primary'
         onClick={() =>
           toggleList(editor, {
-            listStyleType: ListStyleType.Decimal,
+            listStyleType: ListStyleType.Decimal
           })
         }
         data-state={pressed ? 'on' : 'off'}
       >
-        <ListOrdered className="size-4" />
+        <ListOrdered className='size-4' />
       </ToolbarSplitButtonPrimary>
 
       <DropdownMenu open={open} onOpenChange={setOpen} modal={false}>
@@ -138,12 +116,12 @@ export function NumberedListToolbarButton() {
           <ToolbarSplitButtonSecondary />
         </DropdownMenuTrigger>
 
-        <DropdownMenuContent align="start" alignOffset={-32}>
+        <DropdownMenuContent className='w-auto' align='start' alignOffset={-32}>
           <DropdownMenuGroup>
             <DropdownMenuItem
               onSelect={() =>
                 toggleList(editor, {
-                  listStyleType: ListStyleType.Decimal,
+                  listStyleType: ListStyleType.Decimal
                 })
               }
             >
@@ -152,7 +130,7 @@ export function NumberedListToolbarButton() {
             <DropdownMenuItem
               onSelect={() =>
                 toggleList(editor, {
-                  listStyleType: ListStyleType.LowerAlpha,
+                  listStyleType: ListStyleType.LowerAlpha
                 })
               }
             >
@@ -161,7 +139,7 @@ export function NumberedListToolbarButton() {
             <DropdownMenuItem
               onSelect={() =>
                 toggleList(editor, {
-                  listStyleType: ListStyleType.UpperAlpha,
+                  listStyleType: ListStyleType.UpperAlpha
                 })
               }
             >
@@ -170,7 +148,7 @@ export function NumberedListToolbarButton() {
             <DropdownMenuItem
               onSelect={() =>
                 toggleList(editor, {
-                  listStyleType: ListStyleType.LowerRoman,
+                  listStyleType: ListStyleType.LowerRoman
                 })
               }
             >
@@ -179,7 +157,7 @@ export function NumberedListToolbarButton() {
             <DropdownMenuItem
               onSelect={() =>
                 toggleList(editor, {
-                  listStyleType: ListStyleType.UpperRoman,
+                  listStyleType: ListStyleType.UpperRoman
                 })
               }
             >
@@ -189,18 +167,16 @@ export function NumberedListToolbarButton() {
         </DropdownMenuContent>
       </DropdownMenu>
     </ToolbarSplitButton>
-  );
+  )
 }
 
-export function TodoListToolbarButton(
-  props: React.ComponentProps<typeof ToolbarButton>
-) {
-  const state = useIndentTodoToolBarButtonState({ nodeType: 'todo' });
-  const { props: buttonProps } = useIndentTodoToolBarButton(state);
+export function TodoListToolbarButton(props: React.ComponentProps<typeof ToolbarButton>) {
+  const state = useIndentTodoToolBarButtonState({ nodeType: 'todo' })
+  const { props: buttonProps } = useIndentTodoToolBarButton(state)
 
   return (
-    <ToolbarButton {...props} {...buttonProps} tooltip="Todo">
+    <ToolbarButton {...props} {...buttonProps} tooltip='To-do list'>
       <ListTodoIcon />
     </ToolbarButton>
-  );
+  )
 }

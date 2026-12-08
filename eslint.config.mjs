@@ -29,6 +29,11 @@ const eslintConfig = defineConfig(
       '@typescript-eslint/no-non-null-asserted-optional-chain': 'off',
       'react-hooks/incompatible-library': 'off'
     }
+  },
+  {
+    //* plate ui wraps components in hocs the rule can't name
+    files: ['components/ui/**'],
+    rules: { 'react/display-name': 'off' }
   }
 )
 
