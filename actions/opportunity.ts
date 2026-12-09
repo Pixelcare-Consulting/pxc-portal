@@ -183,7 +183,8 @@ export const upsertOpportunity = action
   .use(tenantMiddleware)
   .inputSchema(opportunityFormSchema)
   .action(async ({ ctx, parsedInput }) => {
-    const { code, linkType, productCodes, leadCode: formLeadCode, cardCode: formCardCode, cardName: formCardName, ...form } = parsedInput
+    //* leadName is display only, so it stays out of the prisma data
+    const { code, linkType, productCodes, leadCode: formLeadCode, cardCode: formCardCode, cardName: formCardName, leadName, ...form } = parsedInput
     const { dbCode, userCode, ability } = ctx
     const actionTag = 'UPSERT_OPPORTUNITY'
     const isCreate = code === -1

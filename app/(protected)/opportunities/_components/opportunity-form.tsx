@@ -29,14 +29,14 @@ import { Separator } from '@/components/ui/separator'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import CanView from '@/components/rbac/can-view'
-import { BusinessPartnerPickerModal } from '@/app/(protected)/sales-quotations/_components/picker-modals'
+import { BusinessPartnerPickerModal, LeadPickerModal } from '@/app/(protected)/sales-quotations/_components/picker-modals'
+import type { LeadWithInclude } from '@/actions/lead'
 import { PERMISSIONS_ALLOWED_ACTIONS, PERMISSIONS_CODES } from '@/constants/permission'
 import { ALL_CURRENCIES } from '@/constants/business-partner'
 import { useRefCommons } from '@/hooks/safe-actions/references'
 import { useSubmitGuard } from '@/hooks/use-submit-guard'
 import { useRefOpportunityStages } from '@/hooks/safe-actions/reference-opportunity-stage'
 import { useUsers } from '@/hooks/safe-actions/user'
-import { useLeadOptions } from '@/hooks/safe-actions/lead'
 import { useBusinessPartnerLookups } from '@/hooks/safe-actions/business-partner'
 import { useSubmitIntent } from '@/hooks/use-submit-intent'
 import { getRefDefaultValue, toFormOption, toFormOptions, withCurrentOption } from '@/lib/form'
@@ -79,6 +79,7 @@ export default function OpportunityForm({ pageMetaData, opportunity, currentUser
       code: -1,
       linkType: prefillCardCode ? 'BP' : 'LEAD',
       leadCode: prefillCardCode ? null : prefillLeadCode,
+      leadName: prefillCardCode ? '' : (searchParams.get('leadName') ?? ''),
       cardCode: prefillCardCode ?? '',
       cardName: searchParams.get('cardName') ?? '',
       title: '',
@@ -102,6 +103,7 @@ export default function OpportunityForm({ pageMetaData, opportunity, currentUser
         code: opportunity.code,
         linkType: opportunity.cardCode ? 'BP' : 'LEAD',
         leadCode: opportunity.leadCode,
+        leadName: opportunity.lead?.name ?? '',
         cardCode: opportunity.cardCode ?? '',
         cardName: opportunity.cardName ?? '',
         title: opportunity.title,
@@ -129,13 +131,12 @@ export default function OpportunityForm({ pageMetaData, opportunity, currentUser
     resolver: zodResolver(opportunityFormSchema)
   })
 
-  const [linkType, cardCode, stageCode, currency] = useWatch({
+  const [linkType, leadCode, cardCode, stageCode, currency] = useWatch({
     control: form.control,
-    name: ['linkType', 'cardCode', 'stageCode', 'currency']
+    name: ['linkType', 'leadCode', 'cardCode', 'stageCode', 'currency']
   })
 
   const users = useUsers()
-  const leads = useLeadOptions()
   const lookups = useBusinessPartnerLookups()
 
   const upsertOpportunityAction = useAction(upsertOpportunity)
@@ -145,6 +146,7 @@ export default function OpportunityForm({ pageMetaData, opportunity, currentUser
   const guardSubmit = useSubmitGuard()
 
   const [isPickerOpen, setIsPickerOpen] = useState(false)
+  const [isLeadPickerOpen, setIsLeadPickerOpen] = useState(false)
 
   const previousLinkType = useRef(linkType)
 
@@ -184,12 +186,6 @@ export default function OpportunityForm({ pageMetaData, opportunity, currentUser
     [users.data, opportunity]
   )
 
-  //* only unconverted leads, a record's own lead stays selectable
-  const leadOptions = useMemo(() => {
-    const current = opportunity?.lead && !opportunity.cardCode ? opportunity.lead : null
-    return withCurrentOption(toFormOptions(leads.data), current ? toFormOption(current) : null)
-  }, [leads.data, opportunity])
-
   const currencyOptions = useMemo(
     () => lookups.data.currencies.map((c) => ({ value: c.Code, label: `${c.Code} - ${c.Name}`, code: c.Code })),
     [lookups.data.currencies]
@@ -203,6 +199,13 @@ export default function OpportunityForm({ pageMetaData, opportunity, currentUser
 
     //* a bp on one currency fills a blank currency
     if (!currency && row.Currency && row.Currency !== ALL_CURRENCIES.Code) form.setValue('currency', row.Currency, { shouldDirty: true })
+  }
+
+  const handleSelectLead = (lead: LeadWithInclude) => {
+    setIsLeadPickerOpen(false)
+
+    form.setValue('leadCode', lead.code, { shouldValidate: true, shouldDirty: true })
+    form.setValue('leadName', lead.name)
   }
 
   const handleSubmit = guardSubmit(async (formValues: OpportunityForm) => {
@@ -258,6 +261,7 @@ export default function OpportunityForm({ pageMetaData, opportunity, currentUser
       form.setValue('cardName', '', { shouldDirty: true })
     } else {
       form.setValue('leadCode', null, { shouldDirty: true })
+      form.setValue('leadName', '')
     }
   }, [linkType])
 
@@ -351,18 +355,31 @@ export default function OpportunityForm({ pageMetaData, opportunity, currentUser
                 </Column>
 
                 {linkType === 'LEAD' ? (
-                  <Column md={6} lg={3}>
-                    <ComboboxField
-                      control={form.control}
-                      type='Basic'
-                      name='leadCode'
-                      label='Lead'
-                      description='Converted leads are picked as their customer'
-                      data={leadOptions}
-                      isLoading={leads.isLoading}
-                      isRequired
-                    />
-                  </Column>
+                  <>
+                    <Column md={6} lg={3}>
+                      <InputField
+                        control={form.control}
+                        name='leadCode'
+                        label='Lead'
+                        placeholder='Click to pick a lead'
+                        description='Converted leads are picked as their customer'
+                        isRequired
+                        extendedProps={{
+                          inputProps: { readOnly: true, className: 'cursor-pointer', onClick: () => setIsLeadPickerOpen(true) }
+                        }}
+                      />
+                    </Column>
+
+                    <Column md={6} lg={6}>
+                      <InputField
+                        control={form.control}
+                        name='leadName'
+                        label='Name'
+                        description='Filled from the selected lead'
+                        extendedProps={{ inputProps: { readOnly: true, disabled: true } }}
+                      />
+                    </Column>
+                  </>
                 ) : (
                   <>
                     <Column md={6} lg={3}>
@@ -518,6 +535,13 @@ export default function OpportunityForm({ pageMetaData, opportunity, currentUser
         selectedCode={cardCode || null}
         onSelect={handleSelectBusinessPartner}
         onClose={() => setIsPickerOpen(false)}
+      />
+
+      <LeadPickerModal
+        isOpen={isLeadPickerOpen}
+        selectedCode={leadCode ? String(leadCode) : null}
+        onSelect={handleSelectLead}
+        onClose={() => setIsLeadPickerOpen(false)}
       />
     </FormProvider>
   )

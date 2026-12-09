@@ -3,23 +3,8 @@ import { useAction } from 'next-safe-action/hooks'
 
 import { DataTableParams } from '@/schema/data-table'
 import { SafeActionHook } from '@/types/safe-action'
-import { getDataTableLeadsSvrClient, getLeadOptionsClient } from '@/actions/lead'
-
-export function useLeadOptions(dependencies?: any[]) {
-  const { execute, executeAsync, isExecuting: isLoading, result } = useAction(getLeadOptionsClient)
-
-  useEffect(() => {
-    execute()
-  }, [...(dependencies || [])])
-
-  return {
-    execute,
-    executeAsync,
-    isLoading,
-    data: result.data ?? [],
-    error: { serverError: result.serverError, validationError: result.validationErrors }
-  }
-}
+import { getDataTableLeadPickerSvrClient, getDataTableLeadsSvrClient } from '@/actions/lead'
+import { useServerTable } from '@/hooks/safe-actions/sales-quotation'
 
 export function useDataTableLeadsSvr(params: DataTableParams, hook: SafeActionHook, dependencies?: any[]) {
   const { execute, executeAsync, isExecuting: isLoading, result } = useAction(getDataTableLeadsSvrClient)
@@ -50,4 +35,8 @@ export function useDataTableLeadsSvr(params: DataTableParams, hook: SafeActionHo
     data: result?.data ?? { data: [], rowCount: 0 },
     error: { serverError: result.serverError, validationError: result.validationErrors }
   }
+}
+
+export function useDataTableLeadPickerSvr(params: DataTableParams, hook: SafeActionHook, isEnabled: boolean) {
+  return useServerTable(getDataTableLeadPickerSvrClient, params, hook, isEnabled)
 }

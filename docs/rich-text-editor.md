@@ -3,9 +3,9 @@
 `RichTextEditor` is a Plate editor with two modes, `edit` and `view`, in [components/editor/rich-text-editor.tsx](../components/editor/rich-text-editor.tsx). Forms use `RichTextEditorField` from [components/forms/rich-text-editor-field.tsx](../components/forms/rich-text-editor-field.tsx), laid out like `TextareaField`. Try every feature at `/examples/rich-text-editor`.
 
 ```tsx
-<RichTextEditorField control={form.control} name='body' uploadKey='opportunity-activities' features={{ video: false }} />
+<RichTextEditorField control={form.control} name='body' uploadKey='activities' features={{ video: false }} />
 
-<RichTextEditor mode='view' value={record.body} uploadKey='opportunity-activities' referenceId={String(record.code)} />
+<RichTextEditor mode='view' value={record.body} uploadKey='activities' referenceId={String(record.code)} />
 ```
 
 ## Storing the value
@@ -36,7 +36,9 @@ Image, video, audio and file uploads go to `POST /api/file-attachments` through 
 
 **Drafts.** A new record has no code yet, so its uploads get `referenceId: 'draft:<cuid>'`. The field makes one draft id per form. Each upload deletes drafts older than 24 hours, so there's no cron job.
 
-**Saving.** Call `syncEditorAttachments(tx, { uploadKey, referenceId, content, ability })` from [lib/file-attachment-server.ts](../lib/file-attachment-server.ts) inside the record's upsert transaction, after the record has its code. It moves the content's drafts onto the record and deletes the record's attachments the content no longer uses, row and file. Undo keeps working because nothing is deleted until the save. [actions/example.ts](../actions/example.ts) shows the call.
+**Saving.** Call `syncEditorAttachments(tx, { uploadKey, referenceId, content, ability, moves })` from [lib/file-attachment-server.ts](../lib/file-attachment-server.ts) inside the record's upsert transaction, after the record has its code. It moves the content's drafts onto the record and deletes the record's attachments the content no longer uses, row and file. Undo keeps working because nothing is deleted until the save. [actions/example.ts](../actions/example.ts) shows the call.
+
+**Draft files move on save.** Each draft file is copied from `<module>/draft_<cuid>/` to `<module>/<code>/`, and its row gets the new key. A disk copy can't roll back with the transaction, so make `const moves = createAttachmentMoves()` before the try. Call `moves.finish()` after the transaction to delete the draft copies, and `moves.undo()` in the catch to delete the new ones. An empty folder is removed after its last file goes.
 
 ## Toolbars and menus
 
@@ -52,6 +54,8 @@ Image, video, audio and file uploads go to `POST /api/file-attachments` through 
 | AI buttons, coming soon | [components/editor/rich-text-ai-button.tsx](../components/editor/rich-text-ai-button.tsx) |
 
 The fixed toolbar sits inside a `ScrollArea` with the editor body, capped at `70vh`. The toolbar sticks to the top of that scroll area, so only the body scrolls. In full screen the scroll area fills the space between the toolbar and the footer.
+
+The floating toolbar holds turn into, the marks, link, color, align, outdent and indent. Each button follows the same feature switch as its fixed toolbar copy.
 
 Every icon button has a tooltip. A button that is on, like Bold over bold text, uses `bg-primary/15` so it follows the theme.
 

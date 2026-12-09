@@ -1,4 +1,5 @@
 import path from 'node:path'
+import { rmdir } from 'node:fs/promises'
 import { Disk } from 'flydrive'
 import { FSDriver } from 'flydrive/drivers/fs'
 
@@ -43,6 +44,18 @@ export function getDisk(name = getActiveDiskName()) {
   disks.set(name, created)
 
   return created
+}
+
+//* the fs driver deletes files but leaves their folders, so empty ones go here
+//! rmdir only removes an empty folder, one still holding files stays
+export async function removeEmptyFolders(diskName: string, keys: string[]) {
+  if (diskName !== FILE_ATTACHMENT_DISKS.FS) return
+
+  const folders = [...new Set(keys.map((key) => path.posix.dirname(key)))]
+
+  for (const folder of folders) {
+    await rmdir(path.join(resolveStorageRoot(), folder)).catch(() => undefined)
+  }
 }
 
 type GenerateAttachmentKeyParams = {

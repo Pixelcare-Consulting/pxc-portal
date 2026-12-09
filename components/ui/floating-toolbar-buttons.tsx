@@ -21,6 +21,8 @@ import { RichTextAIButton } from '@/components/editor/rich-text-ai-button'
 import { RichTextColorMenu } from '@/components/editor/rich-text-color-menu'
 import { useRichTextFeatures } from '@/hooks/use-rich-text-editor'
 
+import { AlignToolbarButton } from './align-toolbar-button'
+import { IndentToolbarButton, OutdentToolbarButton } from './indent-toolbar-button'
 import { LinkToolbarButton } from './link-toolbar-button'
 import { MarkToolbarButton } from './mark-toolbar-button'
 import { ToolbarGroup } from './toolbar'
@@ -95,6 +97,19 @@ export function FloatingToolbarButtons() {
             <RichTextColorMenu tooltip='Text and background color'>
               <BaselineIcon />
             </RichTextColorMenu>
+          )}
+        </ToolbarGroup>
+      )}
+
+      {(features.align || features.indent) && (
+        <ToolbarGroup>
+          {features.align && <AlignToolbarButton />}
+
+          {features.indent && (
+            <>
+              <OutdentToolbarButton />
+              <IndentToolbarButton />
+            </>
           )}
         </ToolbarGroup>
       )}

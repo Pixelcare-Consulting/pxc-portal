@@ -17,15 +17,24 @@ import { handleTabChange } from '@/lib/event-handler'
 import OpportunityOverviewTab from './tabs/opportunity-overview-tab'
 import ContentWrapper from '@/components/content-wrapper'
 import OpportunityStageUpdateTimeline from './opportunity-stage-update-timeline'
+import OpportunityActivityTimeline from './opportunity-activity-timeline'
 
 export type OpportunityDetail = NonNullable<Awaited<ReturnType<typeof getOpportunityByCode>>>
 
-export default function ViewOpportunity({ opportunity }: { opportunity: OpportunityDetail }) {
-  const TABS_TITLE = ['Overview', 'Stage Updates'] as const
-  const TABS_CONTENT_VALUE = TABS_TITLE.map((_, index) => String(index))
+type ViewOpportunityProps = { opportunity: OpportunityDetail; currentUserCode: number | null }
 
+export default function ViewOpportunity({ opportunity, currentUserCode }: ViewOpportunityProps) {
   const router = useRouter()
   const searchParams = useSearchParams()
+
+  const canViewActivities = !!CanView({
+    subject: PERMISSIONS_CODES.ACTIVITIES,
+    action: PERMISSIONS_ALLOWED_ACTIONS.VIEW,
+    isReturnBoolean: true
+  })
+
+  const TABS_TITLE = canViewActivities ? ['Overview', 'Stage Updates', 'Activities'] : ['Overview', 'Stage Updates']
+  const TABS_CONTENT_VALUE = TABS_TITLE.map((_, index) => String(index))
 
   const tabParam = searchParams.get('tab')
   const activeTab = tabParam && TABS_CONTENT_VALUE.includes(tabParam) ? tabParam : DEFAULT_TAB
@@ -92,6 +101,16 @@ export default function ViewOpportunity({ opportunity }: { opportunity: Opportun
             </div>
           </ContentWrapper>
         </TabsContent>
+
+        {canViewActivities && (
+          <TabsContent value='2' className='min-h-0 flex-1'>
+            <ContentWrapper className='h-full'>
+              <div className='flex min-h-0 w-full min-w-0 flex-1 flex-col gap-4'>
+                <OpportunityActivityTimeline opportunity={opportunity} currentUserCode={currentUserCode} />
+              </div>
+            </ContentWrapper>
+          </TabsContent>
+        )}
       </Tabs>
     </div>
   )

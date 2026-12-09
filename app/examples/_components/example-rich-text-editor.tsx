@@ -19,7 +19,7 @@ import { FILE_ATTACHMENT_MODULES } from '@/constants/file-attachment'
 
 const DEFAULT_VALUES: ExampleRichTextForm = { body: null, notes: null }
 
-const UPLOAD_KEY = FILE_ATTACHMENT_MODULES.OPPORTUNITY_ACTIVITIES
+const UPLOAD_KEY = FILE_ATTACHMENT_MODULES.ACTIVITIES
 
 type SavedValue = { body: Value | null; notes: Value | null; bodyText: string }
 

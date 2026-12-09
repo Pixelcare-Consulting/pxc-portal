@@ -5,7 +5,7 @@ import { logger } from '@/lib/logger'
 
 import db from '@/lib/db'
 import { action, authenticationMiddleware } from '@/lib/safe-action'
-import { syncEditorAttachments } from '@/lib/file-attachment-server'
+import { createAttachmentMoves, syncEditorAttachments } from '@/lib/file-attachment-server'
 import { getRichTextPlainText } from '@/lib/rich-text'
 import { exampleRichTextFormSchema } from '@/schema/example-rich-text'
 import { FILE_ATTACHMENT_MODULES } from '@/constants/file-attachment'
@@ -139,18 +139,23 @@ export const saveExampleRichTextClient = action
   .action(async ({ ctx, parsedInput }) => {
     const actionTag = 'SAVE_EXAMPLE_RICH_TEXT'
     const { body, notes } = parsedInput
+    const moves = createAttachmentMoves()
 
     try {
       await db.$transaction(async (tx) => {
-        const uploadKey = FILE_ATTACHMENT_MODULES.OPPORTUNITY_ACTIVITIES
+        const uploadKey = FILE_ATTACHMENT_MODULES.ACTIVITIES
         const referenceId = 'example'
+        const content = [...(body ?? []), ...(notes ?? [])]
 
         //* both editors share one record, so their files are synced together
-        await syncEditorAttachments(tx, { uploadKey, referenceId, content: [...(body ?? []), ...(notes ?? [])], ability: ctx.ability })
+        await syncEditorAttachments(tx, { uploadKey, referenceId, content, ability: ctx.ability, moves })
       })
+
+      await moves.finish()
 
       return { status: 200, message: 'Saved!', action: actionTag, data: { body, notes, bodyText: getRichTextPlainText(body) } }
     } catch (err: any) {
+      await moves.undo()
       logger.error(err, `[${actionTag}_ERROR]:`)
 
       return { error: true, status: 500, message: err instanceof Error ? err.message : 'Something went wrong!', action: actionTag }

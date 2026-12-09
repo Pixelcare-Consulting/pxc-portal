@@ -1,6 +1,7 @@
 {
   "idleCompaction": false,
   "permissions": {
+    "defaultMode": "default",
     "ask": ["Bash(git push *)"],
     "deny": ["Bash(rm -rf *)"]
   }

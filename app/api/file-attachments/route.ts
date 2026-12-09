@@ -35,9 +35,9 @@ export async function POST(request: NextRequest) {
 
     //! each module owns its own permission, an unknown module can never upload
     const permission = FILE_ATTACHMENT_MODULE_PERMISSIONS[moduleName as FileAttachmentModule]
-    const uploadAction = FILE_ATTACHMENT_MODULE_UPLOAD_ACTIONS[moduleName] ?? PERMISSIONS_ALLOWED_ACTIONS.CREATE
+    const uploadActions = FILE_ATTACHMENT_MODULE_UPLOAD_ACTIONS[moduleName] ?? [PERMISSIONS_ALLOWED_ACTIONS.CREATE]
 
-    if (!permission || !currentUser.ability.can(uploadAction, permission)) {
+    if (!permission || !uploadActions.some((uploadAction) => currentUser.ability?.can(uploadAction, permission))) {
       return NextResponse.json({ message: 'Forbidden' }, { status: 403 })
     }
 

@@ -45,6 +45,7 @@ import { exportToExcel } from '@/lib/xlsx'
 import { NO_PRODUCTS_LABEL, OPPORTUNITY_STATUS_OPTIONS, toOpportunityValueLabel } from '@/lib/opportunity'
 import { DEFAULT_TABLE_INITIAL_STATE } from '@/constants/data-table'
 import { PERMISSIONS_ALLOWED_ACTIONS, PERMISSIONS_CODES } from '@/constants/permission'
+import { ACTIVITY_FORM_ADD, ACTIVITY_SEARCH_PARAMS } from '@/constants/activity'
 import { FilterOption } from '@/types/data-table'
 import DataTableRowActions, { DataTableRowAction } from '@/components/data-table/data-table-row-actions'
 import OpportunityStageUpdateForm from './opportunity-stage-update-form'
@@ -84,6 +85,29 @@ export default function OpportunityContent({ stageOptions }: OpportunityContentP
           subject: PERMISSIONS_CODES.OPPORTUNITY_STAGE_UPDATES,
           action: PERMISSIONS_ALLOWED_ACTIONS.CREATE,
           onClick: () => setStageTarget(opportunity)
+        }
+      ]
+    },
+    //* opens the activities tab's add modal, so the opportunity is already set
+    {
+      label: 'Create Activity',
+      icon: <Icons.plus />,
+      items: [
+        {
+          label: 'Create Task',
+          icon: <Icons.task />,
+          subject: PERMISSIONS_CODES.ACTIVITIES,
+          action: PERMISSIONS_ALLOWED_ACTIONS.CREATE,
+          onClick: () =>
+            router.push(`/opportunities/${opportunity.code}/view?tab=2&${ACTIVITY_SEARCH_PARAMS.FORM}=${ACTIVITY_FORM_ADD.TASK}`)
+        },
+        {
+          label: 'Create Event',
+          icon: <Icons.event />,
+          subject: PERMISSIONS_CODES.ACTIVITIES,
+          action: PERMISSIONS_ALLOWED_ACTIONS.CREATE,
+          onClick: () =>
+            router.push(`/opportunities/${opportunity.code}/view?tab=2&${ACTIVITY_SEARCH_PARAMS.FORM}=${ACTIVITY_FORM_ADD.EVENT}`)
         }
       ]
     }

@@ -110,7 +110,10 @@ import {
   History,
   Handshake,
   Palette,
-  Library
+  Library,
+  ListTodo,
+  CalendarClock,
+  Ban
 } from 'lucide-react'
 
 export const Icons = {
@@ -224,7 +227,10 @@ export const Icons = {
   history: History,
   handshake: Handshake,
   palette: Palette,
-  library: Library
+  library: Library,
+  task: ListTodo,
+  event: CalendarClock,
+  ban: Ban
 }
 
 export type Icon = LucideIcon

@@ -2,7 +2,7 @@ import 'server-only'
 
 import db from '@/lib/db'
 import { logger } from '@/lib/logger'
-import { getDisk } from '@/lib/storage'
+import { generateAttachmentKey, getDisk, removeEmptyFolders } from '@/lib/storage'
 import { collectAttachmentIds } from '@/lib/rich-text'
 import { RICH_TEXT_DRAFT_MAX_AGE_MS, RICH_TEXT_DRAFT_PREFIX } from '@/constants/rich-text'
 import { PERMISSIONS_ALLOWED_ACTIONS } from '@/constants/permission'
@@ -23,6 +23,7 @@ export async function deleteFileAttachmentRows(tx: Prisma.TransactionClient, att
 
   for (const attachment of attachments) {
     await getDisk(attachment.disk).delete(attachment.key)
+    await removeEmptyFolders(attachment.disk, [attachment.key])
   }
 }
 
@@ -43,37 +44,78 @@ export async function sweepStaleDrafts() {
   }
 }
 
+type StoredObject = { disk: string; key: string }
+
+//* draft files copied to the record's folder during a save
+//! a disk copy can't roll back with the transaction, so the caller finishes or undoes it
+export function createAttachmentMoves() {
+  const sources: StoredObject[] = []
+  const copies: StoredObject[] = []
+
+  const deleteObjects = async (objects: StoredObject[], tag: string) => {
+    for (const { disk, key } of objects) {
+      try {
+        await getDisk(disk).delete(key)
+        await removeEmptyFolders(disk, [key])
+      } catch (err: any) {
+        logger.error(err, `[${tag}_ERROR]:`)
+      }
+    }
+  }
+
+  return {
+    sources,
+    copies,
+    //* after the save commits, the draft copies go
+    finish: () => deleteObjects(sources, 'FINISH_ATTACHMENT_MOVES'),
+    //* after the save fails, the new copies go and the drafts stay
+    undo: () => deleteObjects(copies, 'UNDO_ATTACHMENT_MOVES')
+  }
+}
+
+export type AttachmentMoves = ReturnType<typeof createAttachmentMoves>
+
 type SyncEditorAttachmentsInput = {
   uploadKey: string
   referenceId: string
   content: Value | null
   ability: AppAbility
+  moves: AttachmentMoves
 }
 
 //* call inside the record's upsert transaction, once the record has its code
 //* moves draft uploads onto the record, then drops files the content no longer uses
 export async function syncEditorAttachments(
   tx: Prisma.TransactionClient,
-  { uploadKey, referenceId, content, ability }: SyncEditorAttachmentsInput
+  { uploadKey, referenceId, content, ability, moves }: SyncEditorAttachmentsInput
 ) {
   const ids = collectAttachmentIds(content)
 
   const drafts =
     ids.length > 0
       ? await tx.fileAttachment.findMany({
-          where: { id: { in: ids }, moduleName: uploadKey, referenceId: { startsWith: RICH_TEXT_DRAFT_PREFIX } },
-          select: { id: true }
+          where: { id: { in: ids }, moduleName: uploadKey, referenceId: { startsWith: RICH_TEXT_DRAFT_PREFIX } }
         })
       : []
 
   if (drafts.length > 0) {
     const permission = FILE_ATTACHMENT_MODULE_PERMISSIONS[uploadKey as FileAttachmentModule]
-    const uploadAction = FILE_ATTACHMENT_MODULE_UPLOAD_ACTIONS[uploadKey] ?? PERMISSIONS_ALLOWED_ACTIONS.CREATE
+    const uploadActions = FILE_ATTACHMENT_MODULE_UPLOAD_ACTIONS[uploadKey] ?? [PERMISSIONS_ALLOWED_ACTIONS.CREATE]
 
-    if (!permission || !ability?.can(uploadAction, permission)) throw new Error('Not allowed to attach these files')
+    if (!permission || !uploadActions.some((uploadAction) => ability?.can(uploadAction, permission))) {
+      throw new Error('Not allowed to attach these files')
+    }
 
-    //! the stored key keeps its draft path, the row's disk and key still find it
-    await tx.fileAttachment.updateMany({ where: { id: { in: drafts.map((d) => d.id) } }, data: { referenceId } })
+    //* each draft file moves into the record's folder
+    for (const draft of drafts) {
+      const key = generateAttachmentKey({ moduleName: uploadKey, segments: [referenceId], id: draft.id, originalName: draft.originalName })
+
+      await getDisk(draft.disk).copy(draft.key, key)
+      moves.copies.push({ disk: draft.disk, key })
+      moves.sources.push({ disk: draft.disk, key: draft.key })
+
+      await tx.fileAttachment.update({ where: { id: draft.id }, data: { referenceId, key } })
+    }
   }
 
   const unused = await tx.fileAttachment.findMany({ where: { moduleName: uploadKey, referenceId, id: { notIn: ids } } })

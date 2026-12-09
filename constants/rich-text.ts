@@ -61,5 +61,8 @@ export const RICH_TEXT_COLORS = [
   { name: 'Red', text: 'var(--rt-red)', background: 'var(--rt-red-bg)' }
 ] as const
 
+//* marks an upload whose record isn't saved yet, the save swaps it for the record's code
 export const RICH_TEXT_DRAFT_PREFIX = 'draft:'
-export const RICH_TEXT_DRAFT_MAX_AGE_MS = 24 * 60 * 60 * 1000
+
+//* unsaved uploads older than a day are deleted on the next upload
+export const RICH_TEXT_DRAFT_MAX_AGE_MS = 24 * 60 * 60 * 1000 //* 24 hours

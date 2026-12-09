@@ -1,20 +1,20 @@
 import { PERMISSIONS_ALLOWED_ACTIONS, PERMISSIONS_CODES } from '@/constants/permission'
 
 //* module names namespace stored objects and scope every query
-export const FILE_ATTACHMENT_MODULES = { SETTINGS: 'settings', OPPORTUNITY_ACTIVITIES: 'opportunity-activities' } as const
+export const FILE_ATTACHMENT_MODULES = { SETTINGS: 'settings', ACTIVITIES: 'activities' } as const
 
 //* which permission guards uploads for each module
 export const FILE_ATTACHMENT_MODULE_PERMISSIONS = {
   [FILE_ATTACHMENT_MODULES.SETTINGS]: PERMISSIONS_CODES.SETTINGS,
-  [FILE_ATTACHMENT_MODULES.OPPORTUNITY_ACTIVITIES]: PERMISSIONS_CODES.OPPORTUNITIES
+  [FILE_ATTACHMENT_MODULES.ACTIVITIES]: PERMISSIONS_CODES.ACTIVITIES
 } as const
 
 //* which action an upload needs, modules not listed need create
 //* settings has no create, an image upload is part of editing it
-//* an activity file is part of editing its opportunity
-export const FILE_ATTACHMENT_MODULE_UPLOAD_ACTIONS: Partial<Record<string, string>> = {
-  [FILE_ATTACHMENT_MODULES.SETTINGS]: PERMISSIONS_ALLOWED_ACTIONS.EDIT,
-  [FILE_ATTACHMENT_MODULES.OPPORTUNITY_ACTIVITIES]: PERMISSIONS_ALLOWED_ACTIONS.EDIT
+//* an activity file is added while creating or editing it, so either action is enough
+export const FILE_ATTACHMENT_MODULE_UPLOAD_ACTIONS: Partial<Record<string, string[]>> = {
+  [FILE_ATTACHMENT_MODULES.SETTINGS]: [PERMISSIONS_ALLOWED_ACTIONS.EDIT],
+  [FILE_ATTACHMENT_MODULES.ACTIVITIES]: [PERMISSIONS_ALLOWED_ACTIONS.CREATE, PERMISSIONS_ALLOWED_ACTIONS.EDIT]
 }
 
 export const FILE_ATTACHMENT_DISKS = { FS: 'fs' } as const
@@ -89,7 +89,7 @@ export const EDITOR_FILE_ATTACHMENT_LIMITS: FileAttachmentLimit[] = [
 
 //* which limits apply to each module, modules not listed use the defaults
 export const FILE_ATTACHMENT_MODULE_LIMITS: Partial<Record<string, FileAttachmentLimit[]>> = {
-  [FILE_ATTACHMENT_MODULES.OPPORTUNITY_ACTIVITIES]: EDITOR_FILE_ATTACHMENT_LIMITS
+  [FILE_ATTACHMENT_MODULES.ACTIVITIES]: EDITOR_FILE_ATTACHMENT_LIMITS
 }
 
 export function getFileAttachmentLimits(moduleName: string) {

@@ -200,6 +200,26 @@ Both live in Postgres, scoped per company by `dbCode`. A lead also has a name-on
 - **Stages.** The stage field is always disabled on both forms. Stages change only through a stage update (`LeadStageUpdate`, `OpportunityStageUpdate`), each with its own permission. The update is guarded on the stage it read, so a second tab gets a 409. An opportunity's status comes from its stage, and a closing stage fills a blank actual close date.
 - **Opportunity value.** `value` is a Prisma Decimal, so it crosses to the client as a string through `toOpportunityRow`.
 
+## Activities
+
+An activity is a task or an event, either on an opportunity or general with no opportunity. [actions/activity.ts](actions/activity.ts) holds every read and write, guarded by `p-activities`.
+
+- **Company.** `Activity.dbCode` scopes every query, so a general activity still belongs to one company. The upsert sets it from the session on create and never changes it.
+
+- **Two ways in.** The `/activities` page lists every activity in the company as a table, with add, edit and view pages where the opportunity is optional. The Activities tab on an opportunity's view page shows a timeline and a reading pane, and adds through a modal with the opportunity fixed. The opportunities list's Create Activity row action opens that modal. Both forms share [use-activity-form.ts](hooks/use-activity-form.ts) and `activity-form-fields.tsx`, so a field change goes in one place.
+- **Opportunity link.** A general activity can get an opportunity on edit. Once linked, it never moves to another one, and the server rejects the change.
+- **Lead.** Only a general event stores a lead (`CalendarEvent.leadCode`). With an opportunity, the server clears it, and the pane shows the opportunity's lead or business partner instead, so the two never disagree.
+- **Its event.** Each `Activity` owns one `CalendarEvent`. The upsert copies the title and description to it, and delete and restore move both rows together. A task's due date is the event's start and end, with the system event type `TASK` (`CALENDAR_EVENT_TYPE_CODES`), which the form never lists.
+- **Who sees what.** The super user sees every activity in the current company. Everyone else sees tasks assigned to them, plus events they take part in or created. `getActivityVisibilityWhere` in [lib/activity.ts](lib/activity.ts) builds the filter, and every read and mutation applies it, so a code from someone else's activity reads as missing.
+- **Assignee.** A new task starts assigned to the sender, except for the super user, who picks one. Without the `assign` action, the server sets a new task's assignee to the sender and keeps the stored one on edit, whatever the request says.
+- **Status.** Mark as done, Reopen and Cancel task each need their own action, `complete`, `reopen` or `cancel` (`TASK_STATUS_ACTIONS`). The user must also be the assignee or have `assign`. The upsert never changes a status, so these three are the only way to change it.
+- **Other actions.** Show deleted needs `restore` and export needs `export`. The server drops the flag or returns no rows without them, so hiding the button is not the only check. A body upload accepts `create` or `edit`.
+- **Overdue.** An open task past its due time, and an all-day task once its day ends. Nothing stores it, so `splitOverdueFilter` in [lib/activity.ts](lib/activity.ts) turns the Yes or No filter into a date check, and the column can't sort. A new task is due tomorrow at 5 PM, so it never starts overdue.
+- **Reading pane.** A search, filter or Show deleted change clears `?activity=`. The first load keeps it, so a shared link still opens the activity.
+- **All day.** The form runs `normalizeAllDayRange` in the browser before it submits. The server stores the dates as sent, because `startOfDay` there uses the server's time zone and moves the day.
+- **Paging.** The list pages by cursor on `sortDate` (a copy of the event start) then `id`, so rows on the same date never repeat or skip.
+- **Body.** Plate JSON in `body`, plain text in `bodyText` for search, uploads under the `activities` key.
+
 ## File attachments
 
 - **Where the files are.** On a flydrive disk at `STORAGE_PATH` (default `../pxc-portal-storage`), outside the project so uploads stay out of the dev watcher and the build. [lib/storage.ts](lib/storage.ts) owns it: `getDisk`, `getActiveDiskName`, `generateAttachmentKey`.
