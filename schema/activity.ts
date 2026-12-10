@@ -8,7 +8,7 @@ import { richTextSchema } from '@/schema/rich-text'
 const TASK_STATUSES = ['OPEN', 'DONE', 'CANCELLED'] as const
 
 //* an empty input sends '', the action stores null
-const optionalLink = z.union([z.literal(''), z.url({ protocol: /^https?$/, error: 'Enter a valid link, like https://example.com' })]).nullish()
+export const optionalLink = z.union([z.literal(''), z.url({ protocol: /^https?$/, error: 'Enter a valid link, like https://example.com' })]).nullish()
 
 const activityBaseSchema = z.object({
   code: z.number().nullish(),

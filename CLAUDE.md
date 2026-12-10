@@ -220,6 +220,18 @@ An activity is a task or an event, either on an opportunity or general with no o
 - **Paging.** The list pages by cursor on `sortDate` (a copy of the event start) then `id`, so rows on the same date never repeat or skip.
 - **Body.** Plate JSON in `body`, plain text in `bodyText` for search, uploads under the `activities` key.
 
+## Calendar
+
+`/calendar` shows every `CalendarEvent` the user can see, guarded by `p-calendar`. [actions/calendar-event.ts](actions/calendar-event.ts) holds the reads and writes. The UI kit is in [components/full-calendar/](components/full-calendar/), ported from LIS.
+
+- **Two kinds of event.** A standalone event is made on the calendar. An activity's event belongs to its `Activity` and is locked here. The server returns 403 on edit, move, resize, delete or restore, and the page opens its details instead of the form. Change it from Activities.
+- **Who sees what.** The super user sees every event in the company. Everyone else sees standalone events they created or take part in, plus activity events that `getActivityVisibilityWhere` lets them see. `getCalendarEventVisibilityWhere` in [lib/calendar-event.ts](lib/calendar-event.ts) builds the filter. It goes in `where.AND`, because the global search sets its own `OR` and would replace it.
+- **Type.** An event takes its color from its type, and the type form offers solid colors only, since a soft fill is too pale for a dot. The form never lists the `TASK` type, and the upsert rejects it, but the legend and type filter show it so tasks can be filtered.
+- **Drag and resize.** Both open a confirm before saving. The upsert replaces every field, so the move re-sends the row's participants, lead, link and notes.
+- **Notes.** Only a standalone event has notes, plain text in `CalendarEvent.notes`. An activity keeps its notes in its rich text body.
+- **All day.** Same as Activities. The browser runs `normalizeAllDayRange` before every save.
+- **Permissions.** Show deleted needs `restore` on the server too. Export needs `export` but is only hidden in the UI, since it writes the rows already loaded. The details box's Open activity link needs `p-activities` view.
+
 ## File attachments
 
 - **Where the files are.** On a flydrive disk at `STORAGE_PATH` (default `../pxc-portal-storage`), outside the project so uploads stay out of the dev watcher and the build. [lib/storage.ts](lib/storage.ts) owns it: `getDisk`, `getActiveDiskName`, `generateAttachmentKey`.

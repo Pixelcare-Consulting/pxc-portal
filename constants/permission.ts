@@ -28,6 +28,7 @@ export const PERMISSIONS_CODES = {
   LEAD_STAGE_UPDATES: 'p-lead-stage-updates',
   OPPORTUNITY_STAGE_UPDATES: 'p-opportunity-stage-updates',
   ACTIVITIES: 'p-activities',
+  CALENDAR: 'p-calendar',
   REPORTS: 'p-reports',
   REPORT_VIEWER: 'p-report-viewer',
   TEST: 'p-test'
@@ -150,6 +151,15 @@ export const DEFAULT_PERMISSIONS: PermissionCreateManyInput[] = [
     parentCode: null,
     isSystem: true,
     allowedActions: ['view', 'create', 'edit', 'delete', 'restore', 'export', 'assign', 'complete', 'reopen', 'cancel']
+  },
+  {
+    code: PERMISSIONS_CODES['CALENDAR'],
+    name: 'Calendar',
+    description: 'Events on the company calendar',
+    isParent: false,
+    parentCode: null,
+    isSystem: true,
+    allowedActions: ['view', 'create', 'edit', 'delete', 'restore', 'export']
   },
   {
     code: PERMISSIONS_CODES['REPORTS'],

@@ -113,7 +113,12 @@ import {
   Library,
   ListTodo,
   CalendarClock,
-  Ban
+  Ban,
+  Dot,
+  CalendarRange,
+  Columns,
+  Grid2X2,
+  Grid3X3
 } from 'lucide-react'
 
 export const Icons = {
@@ -230,7 +235,12 @@ export const Icons = {
   library: Library,
   task: ListTodo,
   event: CalendarClock,
-  ban: Ban
+  ban: Ban,
+  dot: Dot,
+  calendarRange: CalendarRange,
+  columns: Columns,
+  grid2x2: Grid2X2,
+  grid3x3: Grid3X3
 }
 
 export type Icon = LucideIcon

@@ -100,7 +100,9 @@ export const REF_COMMON_MAPPING: Record<RefCommonKey, RefCommonMappingValue> = {
     group: 'calendar',
     slug: 'event-types',
     title: 'Event Types',
-    description: 'The kinds of events on the calendar.'
+    description: 'The kinds of events on the calendar.',
+    //! solid only, a soft fill is too pale for the calendar's dots and legend
+    colorFamilies: ['solid']
   })
 }
 

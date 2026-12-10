@@ -1,0 +1,23 @@
+/** full calendar related styles */
+
+/** the drop outline, droppable-area adds bg-primary/10 on drag over and that is what turns it on */
+.drop-target {
+  position: relative;
+}
+
+/** //! color-mix, not rgba, --primary is an oklch color and rgba cannot read it */
+.drop-target::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-color: color-mix(in oklab, var(--primary) 5%, transparent);
+  border: 2px dashed color-mix(in oklab, var(--primary) 30%, transparent);
+  pointer-events: none;
+  z-index: 10;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.drop-target.bg-primary\/10::after {
+  opacity: 1;
+}
