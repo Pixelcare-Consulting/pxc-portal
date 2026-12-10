@@ -57,7 +57,7 @@ export const REF_COMMON_MAPPING: Record<RefCommonKey, RefCommonMappingValue> = {
     key: 'RefLeadStage',
     group: 'leads',
     slug: 'stages',
-    title: 'Stages',
+    title: 'Lead Stages',
     description: 'The stages a lead moves through.'
   }),
   RefIndustry: toRefCommonMapping({

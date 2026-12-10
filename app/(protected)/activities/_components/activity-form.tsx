@@ -96,7 +96,8 @@ export default function ActivityForm({
   return (
     <Modal
       isOpen={isOpen}
-      size='xl'
+      //* wider for the body editor, full screen is off in a dialog
+      size='2xl'
       isModal={false}
       isCloseOnEscape={false}
       isCloseOnOutsideClick={false}

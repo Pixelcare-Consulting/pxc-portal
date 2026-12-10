@@ -203,7 +203,21 @@ export default function ActivityContent({ currentUserCode, isSuperUser }: Activi
       accessorKey: 'sortDate',
       filterFn: dateFilterFn,
       header: ({ column }) => <DataTableColumnHeader column={column} title='Due / When' />,
-      cell: ({ row: { original } }) => <span className='whitespace-nowrap'>{toScheduleLabel(original)}</span>,
+      cell: ({ row: { original } }) => {
+        const isOverdue = !original.deletedAt && toOverdueLabel(original) === 'Yes'
+
+        //* same overdue look as the timeline
+        return (
+          <span className={cn('whitespace-nowrap', isOverdue && 'text-destructive font-medium')}>
+            {toScheduleLabel(original)}
+            {isOverdue && (
+              <Badge className='ml-2' variant='soft-red'>
+                Overdue
+              </Badge>
+            )}
+          </span>
+        )
+      },
       meta: { title: 'Due / When', exportValue: (row) => toScheduleLabel(row) }
     },
     {
@@ -332,7 +346,10 @@ export default function ActivityContent({ currentUserCode, isSuperUser }: Activi
 
   const { table, params, setData, setRowCount, isShowDeleted, setIsShowDeleted, refreshKey, refetch, refreshTable } = useDataTableServer({
     columns,
-    initialState: { ...DEFAULT_TABLE_INITIAL_STATE, columnVisibility: { createdAt: false, updatedAt: false } },
+    initialState: {
+      ...DEFAULT_TABLE_INITIAL_STATE,
+      columnVisibility: { [ACTIVITY_OVERDUE_FILTER_ID]: false, createdAt: false, updatedAt: false }
+    },
     getRowId: (row) => row.id
   })
 
@@ -359,7 +376,8 @@ export default function ActivityContent({ currentUserCode, isSuperUser }: Activi
 
         throw { message: result.message, expectedError: true }
       },
-      error: (err: Error & { expectedError: boolean }) => (err?.expectedError ? err.message : 'Something went wrong! Please try again later.')
+      error: (err: Error & { expectedError: boolean }) =>
+        err?.expectedError ? err.message : 'Something went wrong! Please try again later.'
     })
   }
 
@@ -383,7 +401,8 @@ export default function ActivityContent({ currentUserCode, isSuperUser }: Activi
 
         throw { message: result.message, expectedError: true }
       },
-      error: (err: Error & { expectedError: boolean }) => (err?.expectedError ? err.message : 'Something went wrong! Please try again later.')
+      error: (err: Error & { expectedError: boolean }) =>
+        err?.expectedError ? err.message : 'Something went wrong! Please try again later.'
     })
   }
 
@@ -407,7 +426,8 @@ export default function ActivityContent({ currentUserCode, isSuperUser }: Activi
 
         throw { message: result.message, expectedError: true }
       },
-      error: (err: Error & { expectedError: boolean }) => (err?.expectedError ? err.message : 'Something went wrong! Please try again later.')
+      error: (err: Error & { expectedError: boolean }) =>
+        err?.expectedError ? err.message : 'Something went wrong! Please try again later.'
     })
   }
 
@@ -507,7 +527,11 @@ export default function ActivityContent({ currentUserCode, isSuperUser }: Activi
               <DataTableColumnFilter column={table.getColumn('type')} title='Type' isLoading={isLoading} />
               <DataTableColumnFilter column={table.getColumn('status')} title='Status' isLoading={isLoading} />
               <DataTableColumnFilter column={table.getColumn(ACTIVITY_OVERDUE_FILTER_ID)} title='Overdue' isLoading={isLoading} />
-              <DataTableColumnFilter column={table.getColumn('priorityName')} title='Priority' isLoading={isLoading || priorities.isLoading} />
+              <DataTableColumnFilter
+                column={table.getColumn('priorityName')}
+                title='Priority'
+                isLoading={isLoading || priorities.isLoading}
+              />
               <DataTableColumnFilter
                 column={table.getColumn('eventTypeName')}
                 title='Event Type'

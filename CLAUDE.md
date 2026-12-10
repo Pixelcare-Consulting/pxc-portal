@@ -21,7 +21,7 @@ pnpm db:seed        # db:reset then tsx prisma/seed.ts
 pnpm db:studio      # prisma studio --browser none
 ```
 
-**`pnpm db:seed` runs `db:reset` first, so it force-resets the database.** Never run it to pick up a new permission or reference entry against data worth keeping; add that row by hand instead. Same for `db:reset` itself.
+**`pnpm db:seed` runs `db:reset` first, so it force-resets the database.** Never run it to pick up a new permission or reference entry against data worth keeping. Run `pnpm db:update-permission` for a permission, and add a reference row by hand. Same for `db:reset` itself.
 
 There is no test setup in this repo. Verification is `pnpm lint` and `pnpm build`.
 
@@ -105,7 +105,7 @@ Permission codes and allowed actions are declared in [constants/permission.ts](c
 
 A permission that only makes sense inside another module sits under it. Set `parentCode` to the module's code, set `isParent: true` on the module, and drop the repeated prefix from the child's name. Lead and opportunity Stage Updates sit under Leads and Opportunities, and References sits under Settings. The nesting only draws the role form's tree (`buildPermissionTree`). CASL still checks each code on its own, so granting a parent never grants its children.
 
-Adding a module means: add a `PERMISSIONS_CODES` entry + `DEFAULT_PERMISSIONS` record, reseed, then guard the UI and the page. **Reseeding wipes the database, so it is a development-only step.** In production insert the `Permission` and `RolePermission` rows by hand.
+Adding a module means: add a `PERMISSIONS_CODES` entry + `DEFAULT_PERMISSIONS` record, run `pnpm db:update-permission`, then guard the UI and the page. The script only adds permissions and actions, so it is safe on any database. It never touches role grants, so give the new permission to a role on the role form.
 
 ### Data tables
 
@@ -150,7 +150,7 @@ Icons are re-exported through [components/icons.ts](components/icons.ts). Import
 Mirror the `users` module end to end; touching fewer than these files usually means something is unguarded.
 
 1. **Model.** Add to [prisma/schema.prisma](prisma/schema.prisma) with the standard audit columns (`code @unique @default(autoincrement())`, `createdAt/updatedAt/deletedAt`, `createdBy/updatedBy/deletedBy`), then `pnpm db:push`.
-2. **Permission.** Add a `PERMISSIONS_CODES` entry and a `DEFAULT_PERMISSIONS` record in [constants/permission.ts](constants/permission.ts); reseed with `pnpm db:seed`.
+2. **Permission.** Add a `PERMISSIONS_CODES` entry and a `DEFAULT_PERMISSIONS` record in [constants/permission.ts](constants/permission.ts), then run `pnpm db:update-permission`.
 3. **Schema.** `schema/<entity>.ts` exporting `<entity>FormSchema` + inferred `<Entity>Form`.
 4. **Actions.** `actions/<entity>.ts`: a `COMMON_<ENTITY>_INCLUDE` constant + exported `Prisma.<Entity>GetPayload` type, plain read functions, `getDataTable<Entity>Svr`, `upsert<Entity>`, `delete/restore`, plus the `...Client` wrappers.
 5. **Hooks.** `hooks/safe-actions/<entity>.ts`.
@@ -217,7 +217,7 @@ An activity is a task or an event, either on an opportunity or general with no o
 - **Overdue.** An open task past its due time, and an all-day task once its day ends. Nothing stores it, so `splitOverdueFilter` in [lib/activity.ts](lib/activity.ts) turns the Yes or No filter into a date check, and the column can't sort. A new task is due tomorrow at 5 PM, so it never starts overdue.
 - **Reading pane.** A search, filter or Show deleted change clears `?activity=`. The first load keeps it, so a shared link still opens the activity.
 - **All day.** The form runs `normalizeAllDayRange` in the browser before it submits. The server stores the dates as sent, because `startOfDay` there uses the server's time zone and moves the day.
-- **Paging.** The list pages by cursor on `sortDate` (a copy of the event start) then `id`, so rows on the same date never repeat or skip.
+- **Paging.** Both lists show the newest first, by `createdAt` then `id`. The timeline pages by cursor, and `id` breaks ties so rows never repeat or skip. `sortDate` (a copy of the event start) backs the date filter and the table's Due / When sort.
 - **Body.** Plate JSON in `body`, plain text in `bodyText` for search, uploads under the `activities` key.
 
 ## Calendar

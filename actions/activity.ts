@@ -80,10 +80,10 @@ export async function getActivitiesPage(dbCode: string, viewer: ActivityViewer, 
 
   try {
     //* one extra row says whether another page exists
-    //* id breaks ties, so rows on the same date never repeat or skip
+    //* newest first, id breaks ties so rows never repeat or skip
     const rows = await db.activity.findMany({
       where,
-      orderBy: [{ sortDate: 'desc' }, { id: 'desc' }],
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: ACTIVITY_PAGE_SIZE + 1,
       ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
       include: COMMON_ACTIVITY_INCLUDE
@@ -162,7 +162,7 @@ export async function getDataTableActivitiesSvr(dbCode: string, viewer: Activity
     ]
   }) as Prisma.ActivityOrderByWithRelationInput[]
 
-  const orderBy = sorted.length > 0 ? sorted : [{ sortDate: 'desc' as const }, { id: 'desc' as const }]
+  const orderBy = sorted.length > 0 ? sorted : [{ createdAt: 'desc' as const }, { id: 'desc' as const }]
 
   try {
     const [data, rowCount] = await db.$transaction([
