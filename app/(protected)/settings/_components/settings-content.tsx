@@ -1,6 +1,6 @@
 'use client'
 
-import { useRouter, useSearchParams } from 'next/navigation'
+import { useSearchParams } from 'next/navigation'
 
 import Header from '@/components/header'
 import ContentWrapper from '@/components/content-wrapper'
@@ -19,7 +19,6 @@ import SettingsReferences from './settings-references'
 type SettingsContentProps = { settings: SettingValues; canEdit: boolean; tabKeys: SettingTabKey[] }
 
 export default function SettingsContent({ settings, canEdit, tabKeys }: SettingsContentProps) {
-  const router = useRouter()
   const searchParams = useSearchParams()
   const isMobile = useIsMobile()
 
@@ -51,7 +50,7 @@ export default function SettingsContent({ settings, canEdit, tabKeys }: Settings
       {/* //* tabs sit outside the card, flush with the header, a scrolling row on small screens */}
       <Tabs
         value={activeTab}
-        onValueChange={(value) => handleTabChange(router, searchParams, value)}
+        onValueChange={(value) => handleTabChange(searchParams, value)}
         orientation={isMobile ? 'horizontal' : 'vertical'}
         className='min-h-0 w-full flex-1 gap-3'
       >

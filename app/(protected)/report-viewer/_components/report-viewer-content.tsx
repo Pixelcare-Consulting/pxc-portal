@@ -1,6 +1,6 @@
 'use client'
 
-import { useRouter, useSearchParams } from 'next/navigation'
+import { useSearchParams } from 'next/navigation'
 
 import { ReportListItem } from '@/actions/report'
 import Header from '@/components/header'
@@ -22,7 +22,6 @@ type ReportViewerContentProps = {
 
 //* dashboards and paginated reports in their own tabs, each with its own default, the picker sits in the header
 export default function ReportViewerContent({ reports, dbCode }: ReportViewerContentProps) {
-  const router = useRouter()
   const searchParams = useSearchParams()
 
   const tabParam = searchParams.get('tab')
@@ -45,7 +44,7 @@ export default function ReportViewerContent({ reports, dbCode }: ReportViewerCon
   return (
     <Tabs
       value={activeTab.value}
-      onValueChange={(value) => handleTabChange(router, searchParams, value)}
+      onValueChange={(value) => handleTabChange(searchParams, value)}
       className='flex h-full w-full flex-1 flex-col gap-5'
     >
       <Header title='Report Viewer' description='Dashboards and reports you can open'>

@@ -77,7 +77,7 @@ export default function ViewOpportunity({ opportunity, currentUserCode }: ViewOp
 
       <Tabs
         value={activeTab}
-        onValueChange={(value) => handleTabChange(router, searchParams, value)}
+        onValueChange={(value) => handleTabChange(searchParams, value)}
         className='flex min-h-0 w-full flex-1 flex-col'
       >
         <ScrollArea className='w-full shrink-0 pb-2.5 **:data-[orientation=vertical]:hidden' type='auto'>
