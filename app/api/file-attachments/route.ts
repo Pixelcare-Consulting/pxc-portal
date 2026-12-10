@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from 'next/server'
-import path from 'node:path'
 import { createId } from '@paralleldrive/cuid2'
 
 import db from '@/lib/db'
@@ -7,17 +6,16 @@ import { logger } from '@/lib/logger'
 import { generateAttachmentKey, getActiveDiskName, getDisk } from '@/lib/storage'
 import { getCurrentUserWithAbility } from '@/actions/user'
 import { PERMISSIONS_ALLOWED_ACTIONS } from '@/constants/permission'
+import { sweepStaleDrafts } from '@/lib/file-attachment-server'
 import {
-  FILE_ATTACHMENT_ACCEPTED_TYPE_EXTENSIONS,
-  FILE_ATTACHMENT_MAX_SIZE_MB,
   FILE_ATTACHMENT_MODULE_PERMISSIONS,
   FILE_ATTACHMENT_MODULE_UPLOAD_ACTIONS,
   FILE_ATTACHMENT_UPLOAD_MAX_WAIT_MS,
   FILE_ATTACHMENT_UPLOAD_TIMEOUT_MS,
-  FileAttachmentModule
+  FileAttachmentModule,
+  findFileAttachmentLimit,
+  getFileAttachmentLimits
 } from '@/constants/file-attachment'
-
-const MAX_SIZE_BYTES = FILE_ATTACHMENT_MAX_SIZE_MB * 1024 * 1024
 
 //! a route handler, not a server action, only XHR can report upload progress
 export async function POST(request: NextRequest) {
@@ -37,26 +35,22 @@ export async function POST(request: NextRequest) {
 
     //! each module owns its own permission, an unknown module can never upload
     const permission = FILE_ATTACHMENT_MODULE_PERMISSIONS[moduleName as FileAttachmentModule]
-    const uploadAction = FILE_ATTACHMENT_MODULE_UPLOAD_ACTIONS[moduleName] ?? PERMISSIONS_ALLOWED_ACTIONS.CREATE
+    const uploadActions = FILE_ATTACHMENT_MODULE_UPLOAD_ACTIONS[moduleName] ?? [PERMISSIONS_ALLOWED_ACTIONS.CREATE]
 
-    if (!permission || !currentUser.ability.can(uploadAction, permission)) {
+    if (!permission || !uploadActions.some((uploadAction) => currentUser.ability?.can(uploadAction, permission))) {
       return NextResponse.json({ message: 'Forbidden' }, { status: 403 })
     }
 
     //! checked again here, the dropzone check is a convenience, not the gate
     if (file.size === 0) return NextResponse.json({ message: 'File is empty' }, { status: 400 })
 
-    if (file.size > MAX_SIZE_BYTES) {
-      return NextResponse.json({ message: `File must be ${FILE_ATTACHMENT_MAX_SIZE_MB}MB or less` }, { status: 400 })
-    }
-
     //! the type and the name both come from the client, so neither is trusted on its own
-    const allowedExtensions = FILE_ATTACHMENT_ACCEPTED_TYPE_EXTENSIONS[file.type]
+    const limit = findFileAttachmentLimit(getFileAttachmentLimits(moduleName), file)
 
-    if (!allowedExtensions) return NextResponse.json({ message: 'File type is not allowed' }, { status: 400 })
+    if (!limit) return NextResponse.json({ message: 'File type is not allowed' }, { status: 400 })
 
-    if (!allowedExtensions.includes(path.extname(file.name).toLowerCase())) {
-      return NextResponse.json({ message: 'File name does not match its type' }, { status: 400 })
+    if (file.size > limit.maxSizeMb * 1024 * 1024) {
+      return NextResponse.json({ message: `${limit.label} must be ${limit.maxSizeMb}MB or less` }, { status: 400 })
     }
 
     //* the row's id, also the file name once stored
@@ -89,6 +83,8 @@ export async function POST(request: NextRequest) {
         },
         { timeout: FILE_ATTACHMENT_UPLOAD_TIMEOUT_MS, maxWait: FILE_ATTACHMENT_UPLOAD_MAX_WAIT_MS }
       )
+
+      void sweepStaleDrafts()
 
       return NextResponse.json({ data: fileAttachment }, { status: 201 })
     } catch (err: any) {

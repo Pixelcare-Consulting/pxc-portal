@@ -82,7 +82,7 @@ export function ColorPickerField<T extends FieldValues>({
             <ColorPicker
               id={field.name}
               value={value}
-              placeholder={placeholder ?? `Select a ${label.toLowerCase()}`}
+              placeholder={placeholder ?? `Select ${label.toLowerCase()}`}
               disabled={disabled}
               isInvalid={fieldState.invalid}
               colorFamilies={colorFamilies}

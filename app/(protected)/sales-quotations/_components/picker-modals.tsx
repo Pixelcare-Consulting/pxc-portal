@@ -19,8 +19,15 @@ import { useDataTableServer } from '@/hooks/use-data-table-server'
 import { useDataTableQuotationBpsSvr, useDataTableGLAccountsSvr, useDataTableSalesItemsSvr } from '@/hooks/safe-actions/sales-quotation'
 import { DEFAULT_TABLE_INITIAL_STATE } from '@/constants/data-table'
 import { QuotationBpPickerRow, ItemPickerRow } from '@/actions/sales-quotation'
-import { BusinessPartnerPickerRow } from '@/actions/opportunity'
-import { useDataTableBusinessPartnerPickerSvr } from '@/hooks/safe-actions/opportunity'
+import { BusinessPartnerPickerRow, OpportunityRow } from '@/actions/opportunity'
+import { useDataTableBusinessPartnerPickerSvr, useDataTableOpportunityPickerSvr } from '@/hooks/safe-actions/opportunity'
+import { Badge } from '@/components/ui/badge'
+import { NO_PRODUCTS_LABEL, toOpportunityValueLabel } from '@/lib/opportunity'
+import { toOpportunityLinkLabel } from '@/app/(protected)/opportunities/_components/opportunity-link-cell'
+import OpportunityStatusBadge from '@/app/(protected)/opportunities/_components/opportunity-status-badge'
+import { LeadWithInclude } from '@/actions/lead'
+import { useDataTableLeadPickerSvr } from '@/hooks/safe-actions/lead'
+import { toBadgeVariant } from '@/lib/color'
 import { SapGLAccount } from '@/types/sap'
 import { SafeActionHook } from '@/types/safe-action'
 import { DataTableParams } from '@/schema/data-table'
@@ -32,7 +39,7 @@ import BpStatusBadge from './bp-status-badge'
 type PickerColumn<T> = {
   key: string
   title: string
-  format?: (value: any) => string | null
+  format?: (value: any, row: T) => string | null
   render?: (row: T) => ReactNode
   isSortable?: boolean
 }
@@ -59,7 +66,7 @@ function PickerTable<T>({ columns, rowId, selectedId, onSelect, isRowDisabled, u
         const value = (original as Record<string, any>)[col.key]
         return (
           <DataTableTextCell
-            value={(col.format ? col.format(value) : (value as string | null)) ?? ''}
+            value={(col.format ? col.format(value, original) : (value as string | null)) ?? ''}
             highlight={table.getState().globalFilter}
           />
         )
@@ -92,7 +99,12 @@ function PickerTable<T>({ columns, rowId, selectedId, onSelect, isRowDisabled, u
 
   const { table, params, setData, setRowCount, refreshTable } = useDataTableServer({
     columns: tableColumns,
-    initialState: { ...DEFAULT_TABLE_INITIAL_STATE, columnPinning: { right: ['actions'] } },
+    initialState: {
+      ...DEFAULT_TABLE_INITIAL_STATE,
+      //* sort by created at only when the picker shows that column
+      sorting: columns.some((col) => col.key === 'createdAt') ? DEFAULT_TABLE_INITIAL_STATE.sorting : [],
+      columnPinning: { right: ['actions'] }
+    },
     getRowId: rowId
   })
 
@@ -247,6 +259,84 @@ export function BusinessPartnerPickerModal({ isOpen, selectedCode, onSelect, onC
           selectedId={selectedCode}
           onSelect={onSelect}
           useRows={useDataTableBusinessPartnerPickerSvr}
+        />
+      )}
+    </Modal>
+  )
+}
+
+export function LeadPickerModal({ isOpen, selectedCode, onSelect, onClose }: PickerModalProps<LeadWithInclude>) {
+  return (
+    <Modal
+      isOpen={isOpen}
+      title='Select Lead'
+      description='Leads in the current company. Converted leads are picked as their customer.'
+      size='full'
+      onClose={onClose}
+    >
+      {isOpen && (
+        <PickerTable<LeadWithInclude>
+          columns={[
+            { key: 'name', title: 'Name' },
+            { key: 'contactName', title: 'Contact' },
+            { key: 'email', title: 'Email' },
+            { key: 'mobilePhone', title: 'Mobile' },
+            {
+              key: 'stageName',
+              title: 'Stage',
+              render: (row) => <Badge variant={toBadgeVariant(row.stage.color)}>{row.stage.name}</Badge>
+            },
+            {
+              key: 'priorityName',
+              title: 'Priority',
+              render: (row) => (row.priority ? <Badge variant={toBadgeVariant(row.priority.color)}>{row.priority.name}</Badge> : null)
+            },
+            { key: 'industryName', title: 'Industry', format: (_, row) => row.industry?.name ?? null },
+            { key: 'cardCode', title: 'SAP Code' }
+          ]}
+          rowId={(row) => String(row.code)}
+          selectedId={selectedCode}
+          onSelect={onSelect}
+          useRows={useDataTableLeadPickerSvr}
+        />
+      )}
+    </Modal>
+  )
+}
+
+export function OpportunityPickerModal({ isOpen, selectedCode, onSelect, onClose }: PickerModalProps<OpportunityRow>) {
+  return (
+    <Modal isOpen={isOpen} title='Select Opportunity' description='Opportunities in the current company.' size='full' onClose={onClose}>
+      {isOpen && (
+        <PickerTable<OpportunityRow>
+          columns={[
+            { key: 'code', title: 'ID', format: String },
+            { key: 'title', title: 'Title' },
+            { key: 'linkedTo', title: 'Linked To', isSortable: false, format: (_, row) => toOpportunityLinkLabel(row) },
+            {
+              key: 'products',
+              title: 'Products & Services',
+              isSortable: false,
+              render: (row) =>
+                row.products.length > 0 ? (
+                  <div className='flex flex-wrap gap-1'>
+                    {row.products.map(({ product }) => (
+                      <Badge key={product.code} variant='outline'>
+                        {product.name}
+                      </Badge>
+                    ))}
+                  </div>
+                ) : (
+                  NO_PRODUCTS_LABEL
+                )
+            },
+            { key: 'status', title: 'Status', render: (row) => <OpportunityStatusBadge status={row.stage.status} /> },
+            { key: 'value', title: 'Value', format: (value, row) => toOpportunityValueLabel(value, row.currency) }
+          ]}
+          rowId={(row) => String(row.code)}
+          selectedId={selectedCode}
+          onSelect={onSelect}
+          useRows={useDataTableOpportunityPickerSvr}
         />
       )}
     </Modal>

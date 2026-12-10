@@ -1,6 +1,7 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
 @import 'shadcn/tailwind.css';
+@import './full-calendar.css';
 
 @custom-variant dark (&:is(.dark *));
 
@@ -42,6 +43,7 @@
   --color-primary-dark: var(--primary-dark);
   --color-loading-bar: var(--loading-bar);
   --color-highlight: var(--highlight);
+  --color-brand: var(--brand); /** (custom) - plate ui block selection, focus rings, drop lines */
   --color-signin-panel: var(--signin-panel);
   --color-signin-accent: var(--signin-accent);
   --color-signin-accent-muted: var(--signin-accent-muted);
@@ -98,6 +100,29 @@
   --foreground: oklch(0.145 0 0);
   --sidebar-border: color-mix(in oklch, var(--sidebar-foreground) 15%, transparent);
 
+  /** Base brand color for Plate UI components */
+  --brand: oklch(0.623 0.214 259.815);
+
+  /** (custom) - rich text colors, notion palette */
+  --rt-gray: #787774;
+  --rt-gray-bg: #f1f1ef;
+  --rt-brown: #9f6b53;
+  --rt-brown-bg: #f4eeee;
+  --rt-orange: #d9730d;
+  --rt-orange-bg: #fbecdd;
+  --rt-yellow: #cb912f;
+  --rt-yellow-bg: #fbf3db;
+  --rt-green: #448361;
+  --rt-green-bg: #edf3ec;
+  --rt-blue: #337ea9;
+  --rt-blue-bg: #e7f3f8;
+  --rt-purple: #9065b0;
+  --rt-purple-bg: #f4f0f7;
+  --rt-pink: #c14c8a;
+  --rt-pink-bg: #f9eef3;
+  --rt-red: #d44c47;
+  --rt-red-bg: #fdebec;
+
   /** (custom) - brand vars, the theme setting overrides the base ones */
   --primary-light: color-mix(in oklch, var(--primary), white 30%);
   --primary-dark: color-mix(in oklch, var(--primary), black 35%);
@@ -142,6 +167,29 @@
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.556 0 0);
+
+  /** Base brand color for Plate UI components */
+  --brand: oklch(0.707 0.165 254.624);
+
+  /** (custom) - rich text colors, notion palette */
+  --rt-gray: #9b9b9b;
+  --rt-gray-bg: #2f2f2f;
+  --rt-brown: #ba856f;
+  --rt-brown-bg: #4a3228;
+  --rt-orange: #c77d48;
+  --rt-orange-bg: #5c3b23;
+  --rt-yellow: #ca9849;
+  --rt-yellow-bg: #564328;
+  --rt-green: #529e72;
+  --rt-green-bg: #243d30;
+  --rt-blue: #5e87c9;
+  --rt-blue-bg: #143a4e;
+  --rt-purple: #9d68d3;
+  --rt-purple-bg: #3c2d49;
+  --rt-pink: #d15796;
+  --rt-pink-bg: #4e2c3c;
+  --rt-red: #df5452;
+  --rt-red-bg: #522e2a;
 }
 
 @layer base {

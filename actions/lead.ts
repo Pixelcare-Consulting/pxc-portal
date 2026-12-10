@@ -65,42 +65,24 @@ export async function getLeadByCode(dbCode: string | null, code?: number | null)
   }
 }
 
-//* opportunities link only to leads that are not customers yet
-export async function getLeadOptions(dbCode: string) {
-  try {
-    return await db.lead.findMany({
-      where: { dbCode, deletedAt: null, convertedAt: null },
-      select: { code: true, name: true, cardCode: true, deletedAt: true },
-      orderBy: { name: 'asc' }
-    })
-  } catch (err: any) {
-    logger.error(err, '[GET_LEAD_OPTIONS_ERROR]:')
-    return []
-  }
-}
-
-export const getLeadOptionsClient = action
-  .use(authenticationMiddleware)
-  .use(tenantMiddleware)
-  .action(async ({ ctx }) => getLeadOptions(ctx.dbCode))
-
-export async function getDataTableLeadsSvr(dbCode: string, params: DataTableParams) {
+export async function getDataTableLeadsSvr(dbCode: string, params: DataTableParams, baseWhere: Prisma.LeadWhereInput = {}) {
   const { perPage, offset, globalFilter, sorting, columnFilters, isExport, isShowDeleted } = getDataTableParams(params)
 
   const modelName: keyof PModels = 'Lead'
 
   //* initialize where input
-  const where: Prisma.LeadWhereInput = { dbCode, ...(isShowDeleted ? {} : { deletedAt: null }) }
+  const where: Prisma.LeadWhereInput = { ...baseWhere, dbCode, ...(isShowDeleted ? {} : { deletedAt: null }) }
 
   //* global filter
   if (globalFilter) {
     const filter = buildGlobalFilterWhere<typeof modelName>(globalFilter, {
-      stringFields: ['name', 'contactName', 'email', 'cardCode', 'salesPersonName'],
+      stringFields: ['name', 'contactName', 'email', 'mobilePhone', 'cardCode', 'salesPersonName'],
       numericFields: ['code'],
       relationFields: [
         { relation: 'stage', fields: ['name'] },
         { relation: 'source', fields: ['name'], relationNullable: true },
         { relation: 'priority', fields: ['name'], relationNullable: true },
+        { relation: 'industry', fields: ['name'], relationNullable: true },
         { relation: 'handledBy', fields: ['name'], relationNullable: true }
       ]
     })
@@ -131,6 +113,7 @@ export async function getDataTableLeadsSvr(dbCode: string, params: DataTablePara
       { id: 'stageName', relation: 'stage', field: 'name' },
       { id: 'sourceName', relation: 'source', field: 'name' },
       { id: 'priorityName', relation: 'priority', field: 'name' },
+      { id: 'industryName', relation: 'industry', field: 'name' },
       { id: 'handledByName', relation: 'handledBy', field: 'name' }
     ]
   })
@@ -153,6 +136,15 @@ export const getDataTableLeadsSvrClient = action
   .use(tenantMiddleware)
   .inputSchema(dataTableParamsSchema)
   .action(async ({ ctx, parsedInput }) => getDataTableLeadsSvr(ctx.dbCode, parsedInput))
+
+//* live leads that are not customers yet, for pickers
+export const getDataTableLeadPickerSvrClient = action
+  .use(authenticationMiddleware)
+  .use(tenantMiddleware)
+  .inputSchema(dataTableParamsSchema)
+  .action(async ({ ctx, parsedInput }) =>
+    getDataTableLeadsSvr(ctx.dbCode, { ...parsedInput, isShowDeleted: false }, { convertedAt: null })
+  )
 
 export const upsertLead = action
   .use(authenticationMiddleware)
@@ -343,6 +335,7 @@ export const convertLead = action
 
     let isSapUpdated = false
     let cardCode: string | null = null
+    let previousName = ''
 
     try {
       const lead = await db.lead.findFirst({ where: { code: parsedInput.leadCode, dbCode, deletedAt: null } })
@@ -352,6 +345,7 @@ export const convertLead = action
       if (!lead.cardCode) return { status: 400, error: true, message: 'This lead has no SAP code!', action: actionTag }
 
       cardCode = lead.cardCode
+      previousName = lead.name
       const body = toConvertLeadBody(parsedInput)
 
       //* the sap patch runs last, so its failure leaves postgres untouched
@@ -360,7 +354,14 @@ export const convertLead = action
           //* guarded on convertedAt, so a second click can't convert twice
           const converted = await tx.lead.updateMany({
             where: { code: lead.code, convertedAt: null },
-            data: { convertedAt: new Date(), convertedBy: userCode, stageCode: LEAD_STAGE_CODES.CONVERTED, updatedBy: userCode }
+            //* the dialog can rename the bp, so the lead follows it
+            data: {
+              name: parsedInput.CardName,
+              convertedAt: new Date(),
+              convertedBy: userCode,
+              stageCode: LEAD_STAGE_CODES.CONVERTED,
+              updatedBy: userCode
+            }
           })
 
           if (converted.count === 0) throw new LeadConvertedError()
@@ -398,7 +399,8 @@ export const convertLead = action
       if (isSapUpdated && cardCode) {
         logger.error(err, `[${actionTag}_ERROR]:`)
 
-        const undo = await sapFetch(dbCode, 'bp.update', { params: { cardCode }, body: { CardType: 'cLid' } })
+        //* the old name goes back too, postgres rolled the rename back
+        const undo = await sapFetch(dbCode, 'bp.update', { params: { cardCode }, body: { CardType: 'cLid', CardName: previousName } })
 
         if (!undo.ok) {
           logger.error({ cardCode, leadCode: parsedInput.leadCode, message: undo.message }, `[${actionTag}_SAP_UNDO_ERROR]:`)

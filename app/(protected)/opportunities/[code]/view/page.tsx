@@ -23,7 +23,7 @@ export default async function OpportunityViewPage({ params }: { params: Promise<
 
   return (
     <ContentContainer>
-      <ViewOpportunity opportunity={opportunity} />
+      <ViewOpportunity opportunity={opportunity} currentUserCode={currentUserWithAbility?.userCode ?? null} />
     </ContentContainer>
   )
 }

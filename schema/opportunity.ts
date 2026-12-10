@@ -12,6 +12,7 @@ export const opportunityFormSchema = z
     code: z.number(), //* -1 on create
     linkType: z.enum(OPPORTUNITY_LINK_TYPES),
     leadCode: optionalNumber,
+    leadName: z.string().optional(), //* display only, filled from the picker
     cardCode: optionalCode,
     cardName: optionalCode,
     title: z.string().trim().min(1, 'Title is required').max(150, 'Must be at most 150 characters'),

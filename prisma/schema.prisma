@@ -34,17 +34,23 @@ model User {
     updatedBy Int?
     deletedBy Int?
 
-    role                           Role                     @relation(fields: [roleCode], references: [code])
+    role                           Role                       @relation(fields: [roleCode], references: [code])
     sessions                       AuthSession[]
     accounts                       Account[]
-    uploadedFileAttachments        FileAttachment[]         @relation(name: "UploadedFileAttachments")
+    uploadedFileAttachments        FileAttachment[]           @relation(name: "UploadedFileAttachments")
     employeeProfiles               UserEmployeeProfile[]
-    handledLeads                   Lead[]                   @relation(name: "HandledLeads")
+    handledLeads                   Lead[]                     @relation(name: "HandledLeads")
     ownedOpportunities             Opportunity[]
-    createdLeadStageUpdates        LeadStageUpdate[]        @relation(name: "CreatedLeadStageUpdates")
-    updatedLeadStageUpdates        LeadStageUpdate[]        @relation(name: "UpdatedLeadStageUpdates")
-    createdOpportunityStageUpdates OpportunityStageUpdate[] @relation(name: "CreatedOpportunityStageUpdates")
-    updatedOpportunityStageUpdates OpportunityStageUpdate[] @relation(name: "UpdatedOpportunityStageUpdates")
+    createdLeadStageUpdates        LeadStageUpdate[]          @relation(name: "CreatedLeadStageUpdates")
+    updatedLeadStageUpdates        LeadStageUpdate[]          @relation(name: "UpdatedLeadStageUpdates")
+    createdOpportunityStageUpdates OpportunityStageUpdate[]   @relation(name: "CreatedOpportunityStageUpdates")
+    updatedOpportunityStageUpdates OpportunityStageUpdate[]   @relation(name: "UpdatedOpportunityStageUpdates")
+    assignedActivities             Activity[]                 @relation(name: "AssignedActivities")
+    completedActivities            Activity[]                 @relation(name: "CompletedActivities")
+    createdActivities              Activity[]                 @relation(name: "CreatedActivities")
+    updatedActivities              Activity[]                 @relation(name: "UpdatedActivities")
+    deletedActivities              Activity[]                 @relation(name: "DeletedActivities")
+    calendarEventParticipants      CalendarEventParticipant[]
     settings                       Setting[]
 
     @@index([roleCode])
@@ -164,16 +170,16 @@ model Verification {
 //? 2 - Paginated 
 //* only 1 default report, which visible to any users
 model Report {
-    id          String  @id @default(cuid())
-    code        Int     @unique @default(autoincrement())
+    id          String     @id @default(cuid())
+    code        Int        @unique @default(autoincrement())
     title       String
-    fileName    String  @unique
+    fileName    String     @unique
     description String?
     type        ReportType
     moduleKey   String //* a REPORT_MODULES key
-    isDefault   Boolean @default(false) //* the report that opens first, one per module and type
-    isActive    Boolean @default(true)
-    data        String  @default("")
+    isDefault   Boolean    @default(false) //* the report that opens first, one per module and type
+    isActive    Boolean    @default(true)
+    data        String     @default("")
 
     createdAt DateTime  @default(now())
     updatedAt DateTime  @default(now()) @updatedAt
@@ -264,6 +270,8 @@ model SapDatabase {
     userEmployeeProfiles UserEmployeeProfile[]
     leads                Lead[]
     opportunities        Opportunity[]
+    calendarEvents       CalendarEvent[]
+    activities           Activity[]
 }
 
 //* the user's sap employee in one database, an empty pick deletes the row
@@ -337,6 +345,7 @@ model Lead {
     handledBy              User?             @relation(name: "HandledLeads", fields: [handledByCode], references: [code], onUpdate: Cascade)
     opportunities          Opportunity[]
     stageUpdates           LeadStageUpdate[]
+    calendarEvents         CalendarEvent[]
 
     @@index([dbCode])
     @@index([stageCode])
@@ -354,6 +363,17 @@ enum OpportunityStatus {
     OPEN
     WON
     LOST
+}
+
+enum ActivityType {
+    TASK
+    EVENT
+}
+
+enum TaskStatus {
+    OPEN
+    DONE
+    CANCELLED
 }
 
 //* one deal with a lead or a sap business partner
@@ -391,6 +411,7 @@ model Opportunity {
     owner        User                     @relation(fields: [ownerCode], references: [code], onUpdate: Cascade)
     products     OpportunityProduct[]
     stageUpdates OpportunityStageUpdate[]
+    activities   Activity[]
 
     @@index([dbCode, cardCode])
     @@index([leadCode])
@@ -468,6 +489,103 @@ model OpportunityStageUpdate {
     @@index([createdBy])
     @@index([updatedBy])
     @@index([deletedAt])
+}
+
+//* a task or event, each one owns a calendar event
+//* title and description are copied to the event on save
+model Activity {
+    id                String       @id @default(cuid())
+    code              Int          @unique @default(autoincrement())
+    dbCode            String
+    opportunityCode   Int? //* blank for a general task or event
+    type              ActivityType
+    title             String
+    description       String? //* short plain text, shown in the list
+    body              Json? //* plate json
+    bodyText          String? //* plain text of the body, for search
+    calendarEventCode Int          @unique
+    sortDate          DateTime //* copy of the event start, for cursor paging
+    assigneeCode      Int? //* task only, required for tasks
+    priorityCode      String? //* task only
+    status            TaskStatus? //* task only
+    completedAt       DateTime?
+    completedBy       Int?
+
+    createdAt DateTime  @default(now())
+    updatedAt DateTime  @default(now()) @updatedAt
+    deletedAt DateTime?
+    createdBy Int?
+    updatedBy Int?
+    deletedBy Int?
+
+    sapDatabase     SapDatabase   @relation(fields: [dbCode], references: [dbCode], onUpdate: Cascade)
+    opportunity     Opportunity?  @relation(fields: [opportunityCode], references: [code], onUpdate: Cascade, onDelete: Cascade)
+    calendarEvent   CalendarEvent @relation(fields: [calendarEventCode], references: [code], onUpdate: Cascade)
+    assignee        User?         @relation(name: "AssignedActivities", fields: [assigneeCode], references: [code], onUpdate: Cascade)
+    priority        RefPriority?  @relation(fields: [priorityCode], references: [code], onUpdate: Cascade)
+    completedByUser User?         @relation(name: "CompletedActivities", fields: [completedBy], references: [code], onUpdate: Cascade)
+    createdByUser   User?         @relation(name: "CreatedActivities", fields: [createdBy], references: [code], onUpdate: Cascade)
+    updatedByUser   User?         @relation(name: "UpdatedActivities", fields: [updatedBy], references: [code], onUpdate: Cascade)
+    deletedByUser   User?         @relation(name: "DeletedActivities", fields: [deletedBy], references: [code], onUpdate: Cascade)
+
+    @@index([dbCode, deletedAt, sortDate, id])
+    @@index([opportunityCode, deletedAt, sortDate, id])
+    @@index([type])
+    @@index([status])
+    @@index([assigneeCode])
+    @@index([priorityCode])
+    @@index([createdBy])
+    @@index([updatedBy])
+    @@index([deletedBy])
+}
+
+//* ========= CALENDAR MODELS =========
+//! no color of its own, an event always wears the color of its type
+model CalendarEvent {
+    id          String   @id @default(cuid())
+    code        Int      @unique @default(autoincrement())
+    dbCode      String
+    typeCode    String
+    title       String
+    description String?
+    startDate   DateTime //* a task's due date
+    endDate     DateTime //* same as start for a task
+    isAllDay    Boolean  @default(false)
+    leadCode    Int?
+    link        String?
+    notes       String?
+
+    createdAt DateTime  @default(now())
+    updatedAt DateTime  @default(now()) @updatedAt
+    deletedAt DateTime?
+    createdBy Int?
+    updatedBy Int?
+    deletedBy Int?
+
+    sapDatabase  SapDatabase                @relation(fields: [dbCode], references: [dbCode], onUpdate: Cascade)
+    type         RefCalendarEventType       @relation(fields: [typeCode], references: [code], onUpdate: Cascade)
+    lead         Lead?                      @relation(fields: [leadCode], references: [code], onUpdate: Cascade)
+    participants CalendarEventParticipant[]
+
+    //* set when an activity owns this event
+    activity Activity?
+
+    //* every view loads one window, the overlap test filters on both dates
+    @@index([dbCode, deletedAt, startDate, endDate])
+    @@index([typeCode])
+    @@index([leadCode])
+}
+
+//* internal users on an event
+model CalendarEventParticipant {
+    calendarEventCode Int
+    userCode          Int
+
+    calendarEvent CalendarEvent @relation(fields: [calendarEventCode], references: [code], onUpdate: Cascade, onDelete: Cascade)
+    user          User          @relation(fields: [userCode], references: [code], onUpdate: Cascade)
+
+    @@id([calendarEventCode, userCode])
+    @@index([userCode])
 }
 
 model RefLeadStage {
@@ -583,8 +701,9 @@ model RefPriority {
     updatedBy Int?
     deletedBy Int?
 
-    leads         Lead[]
-    opportunities Opportunity[]
+    leads                 Lead[]
+    opportunities         Opportunity[]
+    activities            Activity[]
 
     @@index([deletedAt, isActive])
 }
@@ -636,6 +755,30 @@ model RefOpportunityStage {
     opportunities        Opportunity[]
     previousStageUpdates OpportunityStageUpdate[] @relation(name: "PreviousOpportunityStageUpdates")
     newStageUpdates      OpportunityStageUpdate[] @relation(name: "NewOpportunityStageUpdates")
+
+    @@index([deletedAt, isActive])
+}
+
+//* the system task type is hidden from the event type picker
+model RefCalendarEventType {
+    id          String  @id @default(cuid())
+    code        String  @unique
+    name        String
+    description String?
+    color       String?
+    sortOrder   Int     @default(0)
+    isSystem    Boolean @default(false)
+    isActive    Boolean @default(true)
+    isDefault   Boolean @default(false)
+
+    createdAt DateTime  @default(now())
+    updatedAt DateTime  @default(now()) @updatedAt
+    deletedAt DateTime?
+    createdBy Int?
+    updatedBy Int?
+    deletedBy Int?
+
+    calendarEvents CalendarEvent[]
 
     @@index([deletedAt, isActive])
 }

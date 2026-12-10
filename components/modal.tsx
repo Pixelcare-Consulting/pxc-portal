@@ -16,7 +16,7 @@ type ExtendedProps = {
 //* popups that mount to the body instead of inside the dialog
 const PORTALLED_POPUP_SELECTOR = "[data-slot='combobox-content'],[role='listbox'],[data-slot='popover-content']"
 
-type ModalSize = 'sm' | 'md' | 'lg' | 'xl' | 'full'
+type ModalSize = 'sm' | 'md' | 'lg' | 'xl' | '2xl' | 'full'
 
 //* `sm:max-w-sm` is the shadcn default, so most modals need a wider one
 const MODAL_SIZES: Record<ModalSize, string> = {
@@ -24,6 +24,7 @@ const MODAL_SIZES: Record<ModalSize, string> = {
   md: 'sm:max-w-lg',
   lg: 'sm:max-w-2xl',
   xl: 'sm:max-w-4xl',
+  '2xl': 'sm:max-w-6xl',
   full: 'sm:max-w-[calc(100%-4rem)]'
 }
 

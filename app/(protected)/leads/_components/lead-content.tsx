@@ -125,7 +125,7 @@ export default function LeadContent({ options }: LeadContentProps) {
         subject: PERMISSIONS_CODES.OPPORTUNITIES,
         action: PERMISSIONS_ALLOWED_ACTIONS.CREATE,
         //* a converted lead's new opportunities go to its customer
-        onClick: () => router.push(isConverted ? `/opportunities/add?${cardQuery}` : `/opportunities/add?leadCode=${code}`)
+        onClick: () => router.push(isConverted ? `/opportunities/add?${cardQuery}` : `/opportunities/add?leadCode=${code}&leadName=${encodeURIComponent(name)}`)
       }
     ]
   }

@@ -146,7 +146,9 @@ export function ComboboxField<T extends FieldValues>({
                 </FieldLabel>
               )}
 
+              {/* //! remount once loaded, the input misses a value that arrived while the loading input stood in */}
               <Combobox
+                key={isLoading ? 'loading' : 'ready'}
                 {...extendedProps?.comboboxPorps}
                 items={items}
                 itemToStringValue={(item: any) => item?.label}
@@ -160,7 +162,7 @@ export function ComboboxField<T extends FieldValues>({
                 {!isLoading ? (
                   <ComboboxInput
                     {...extendedProps?.comboboxInputProps}
-                    placeholder={placeholder ?? `Select a ${label.toLowerCase()}`}
+                    placeholder={placeholder ?? `Select ${label.toLowerCase()}`}
                     aria-invalid={isValid}
                     showClear
                   />
@@ -252,7 +254,7 @@ export function ComboboxField<T extends FieldValues>({
                           ))}
                           <ComboboxChipsInput
                             {...extendedProps?.comboboxChipsInputProps}
-                            placeholder={placeholder ?? `Select a ${label.toLowerCase()}`}
+                            placeholder={placeholder ?? `Select ${label.toLowerCase()}`}
                             aria-invalid={isValid}
                           />
                         </>

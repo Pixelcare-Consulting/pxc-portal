@@ -23,7 +23,8 @@ export const REF_COMMON_MODULE = [
   'RefContactMethod',
   'RefSource',
   'RefPriority',
-  'RefProductService'
+  'RefProductService',
+  'RefCalendarEventType'
 ] as const satisfies (keyof PModels)[]
 
 //* a ref-common model that drifts from the RefLeadStage shape fails this guard
@@ -34,14 +35,16 @@ export const REF_COMMON_SHAPE_GUARD: RefCommonShapeGuard = {
   RefContactMethod: true,
   RefSource: true,
   RefPriority: true,
-  RefProductService: true
+  RefProductService: true,
+  RefCalendarEventType: true
 }
 
 //* a group's object key becomes its URL segment, renaming a key changes routes, renaming its `title` only changes what shows
 export const REF_GROUPS = {
   leads: { title: 'Leads', description: 'Options used when tracking leads.' },
   opportunities: { title: 'Opportunities', description: 'Options used when tracking opportunities.' },
-  sales: { title: 'Sales', description: 'Options shared by leads and opportunities.' }
+  sales: { title: 'Sales', description: 'Options shared by leads and opportunities.' },
+  calendar: { title: 'Calendar', description: 'Options used by the calendar.' }
 } as const satisfies Record<string, RefGroup>
 
 //! keep here, moving it to lib/references.ts makes constants and lib import each other
@@ -54,7 +57,7 @@ export const REF_COMMON_MAPPING: Record<RefCommonKey, RefCommonMappingValue> = {
     key: 'RefLeadStage',
     group: 'leads',
     slug: 'stages',
-    title: 'Stages',
+    title: 'Lead Stages',
     description: 'The stages a lead moves through.'
   }),
   RefIndustry: toRefCommonMapping({
@@ -91,6 +94,15 @@ export const REF_COMMON_MAPPING: Record<RefCommonKey, RefCommonMappingValue> = {
     slug: 'products-services',
     title: 'Products & Services',
     description: 'The products and services an opportunity can discuss.'
+  }),
+  RefCalendarEventType: toRefCommonMapping({
+    key: 'RefCalendarEventType',
+    group: 'calendar',
+    slug: 'event-types',
+    title: 'Event Types',
+    description: 'The kinds of events on the calendar.',
+    //! solid only, a soft fill is too pale for the calendar's dots and legend
+    colorFamilies: ['solid']
   })
 }
 
@@ -136,7 +148,8 @@ export const REF_COMMON_MODELS = {
   RefContactMethod: 'refContactMethod',
   RefSource: 'refSource',
   RefPriority: 'refPriority',
-  RefProductService: 'refProductService'
+  RefProductService: 'refProductService',
+  RefCalendarEventType: 'refCalendarEventType'
 } as const satisfies Record<RefCommonKey, keyof Prisma.TransactionClient>
 
 //* matches separators at the start or end, so a name ending in punctuation keeps no dangling one
@@ -214,7 +227,7 @@ const DEFAULT_REF_COMMON_ENTRIES = {
     { name: 'Pipeline before the hub' },
     { name: 'Brevo import' }
   ],
-  RefPriority: [{ name: 'Low' }, { name: 'Medium' }, { name: 'High' }],
+  RefPriority: [{ name: 'Low' }, { name: 'Normal' }, { name: 'Medium' }, { name: 'High' }],
   RefProductService: [
     { name: 'SAP Business One' },
     { name: 'ERPNext' },
@@ -222,7 +235,8 @@ const DEFAULT_REF_COMMON_ENTRIES = {
     { name: 'Zeoniq POS' },
     { name: 'Field Service Management' },
     { name: 'E-Invoicing (EIS)' }
-  ]
+  ],
+  RefCalendarEventType: [{ name: 'Meeting' }, { name: 'Call' }, { name: 'Demo' }, { name: 'Site Visit' }, { name: 'Task', isSystem: true }]
 } as const satisfies Record<RefCommonKey, readonly RefCommonEntry[]>
 
 //* each model's default is pinned to the names in its own entry list, so a typo fails the build
@@ -231,7 +245,8 @@ type RefCommonDefaultNames = { [K in RefCommonKey]?: (typeof DEFAULT_REF_COMMON_
 //* models left out get no default
 const DEFAULT_REF_COMMON_DEFAULT_NAMES: RefCommonDefaultNames = {
   RefLeadStage: 'New: to verify',
-  RefPriority: 'Medium'
+  RefPriority: 'Normal',
+  RefCalendarEventType: 'Meeting'
 }
 
 export const DEFAULT_REF_COMMONS = Object.entries(DEFAULT_REF_COMMON_ENTRIES).map(([key, value]) => {

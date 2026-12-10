@@ -37,6 +37,10 @@ export function useDataTableOpportunitiesSvr(params: DataTableParams, hook: Safe
   }
 }
 
+export function useDataTableOpportunityPickerSvr(params: DataTableParams, hook: SafeActionHook, isEnabled: boolean) {
+  return useServerTable(getDataTableOpportunitiesSvrClient, params, hook, isEnabled)
+}
+
 export function useDataTableBusinessPartnerPickerSvr(params: DataTableParams, hook: SafeActionHook, isEnabled: boolean) {
   return useServerTable(getDataTableBusinessPartnerPickerSvrClient, params, hook, isEnabled)
 }

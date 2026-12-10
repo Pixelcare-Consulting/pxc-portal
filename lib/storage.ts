@@ -1,11 +1,12 @@
 import path from 'node:path'
+import { rmdir } from 'node:fs/promises'
 import { Disk } from 'flydrive'
 import { FSDriver } from 'flydrive/drivers/fs'
 
 import { FILE_ATTACHMENT_DISKS } from '@/constants/file-attachment'
 
 //! kept outside the project
-const DEFAULT_STORAGE_PATH = '../lis-storage'
+const DEFAULT_STORAGE_PATH = '../pxc-portal-storage'
 
 //* one disk per name, cached so dev HMR does not stack instances
 const globalForStorage = globalThis as unknown as { disks?: Map<string, Disk> }
@@ -43,6 +44,18 @@ export function getDisk(name = getActiveDiskName()) {
   disks.set(name, created)
 
   return created
+}
+
+//* the fs driver deletes files but leaves their folders, so empty ones go here
+//! rmdir only removes an empty folder, one still holding files stays
+export async function removeEmptyFolders(diskName: string, keys: string[]) {
+  if (diskName !== FILE_ATTACHMENT_DISKS.FS) return
+
+  const folders = [...new Set(keys.map((key) => path.posix.dirname(key)))]
+
+  for (const folder of folders) {
+    await rmdir(path.join(resolveStorageRoot(), folder)).catch(() => undefined)
+  }
 }
 
 type GenerateAttachmentKeyParams = {

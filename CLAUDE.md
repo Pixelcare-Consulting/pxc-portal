@@ -21,7 +21,7 @@ pnpm db:seed        # db:reset then tsx prisma/seed.ts
 pnpm db:studio      # prisma studio --browser none
 ```
 
-**`pnpm db:seed` runs `db:reset` first, so it force-resets the database.** Never run it to pick up a new permission or reference entry against data worth keeping; add that row by hand instead. Same for `db:reset` itself.
+**`pnpm db:seed` runs `db:reset` first, so it force-resets the database.** Never run it to pick up a new permission or reference entry against data worth keeping. Run `pnpm db:update-permission` for a permission, and add a reference row by hand. Same for `db:reset` itself.
 
 There is no test setup in this repo. Verification is `pnpm lint` and `pnpm build`.
 
@@ -105,7 +105,7 @@ Permission codes and allowed actions are declared in [constants/permission.ts](c
 
 A permission that only makes sense inside another module sits under it. Set `parentCode` to the module's code, set `isParent: true` on the module, and drop the repeated prefix from the child's name. Lead and opportunity Stage Updates sit under Leads and Opportunities, and References sits under Settings. The nesting only draws the role form's tree (`buildPermissionTree`). CASL still checks each code on its own, so granting a parent never grants its children.
 
-Adding a module means: add a `PERMISSIONS_CODES` entry + `DEFAULT_PERMISSIONS` record, reseed, then guard the UI and the page. **Reseeding wipes the database, so it is a development-only step.** In production insert the `Permission` and `RolePermission` rows by hand.
+Adding a module means: add a `PERMISSIONS_CODES` entry + `DEFAULT_PERMISSIONS` record, run `pnpm db:update-permission`, then guard the UI and the page. The script only adds permissions and actions, so it is safe on any database. It never touches role grants, so give the new permission to a role on the role form.
 
 ### Data tables
 
@@ -150,7 +150,7 @@ Icons are re-exported through [components/icons.ts](components/icons.ts). Import
 Mirror the `users` module end to end; touching fewer than these files usually means something is unguarded.
 
 1. **Model.** Add to [prisma/schema.prisma](prisma/schema.prisma) with the standard audit columns (`code @unique @default(autoincrement())`, `createdAt/updatedAt/deletedAt`, `createdBy/updatedBy/deletedBy`), then `pnpm db:push`.
-2. **Permission.** Add a `PERMISSIONS_CODES` entry and a `DEFAULT_PERMISSIONS` record in [constants/permission.ts](constants/permission.ts); reseed with `pnpm db:seed`.
+2. **Permission.** Add a `PERMISSIONS_CODES` entry and a `DEFAULT_PERMISSIONS` record in [constants/permission.ts](constants/permission.ts), then run `pnpm db:update-permission`.
 3. **Schema.** `schema/<entity>.ts` exporting `<entity>FormSchema` + inferred `<Entity>Form`.
 4. **Actions.** `actions/<entity>.ts`: a `COMMON_<ENTITY>_INCLUDE` constant + exported `Prisma.<Entity>GetPayload` type, plain read functions, `getDataTable<Entity>Svr`, `upsert<Entity>`, `delete/restore`, plus the `...Client` wrappers.
 5. **Hooks.** `hooks/safe-actions/<entity>.ts`.
@@ -200,15 +200,55 @@ Both live in Postgres, scoped per company by `dbCode`. A lead also has a name-on
 - **Stages.** The stage field is always disabled on both forms. Stages change only through a stage update (`LeadStageUpdate`, `OpportunityStageUpdate`), each with its own permission. The update is guarded on the stage it read, so a second tab gets a 409. An opportunity's status comes from its stage, and a closing stage fills a blank actual close date.
 - **Opportunity value.** `value` is a Prisma Decimal, so it crosses to the client as a string through `toOpportunityRow`.
 
+## Activities
+
+An activity is a task or an event, either on an opportunity or general with no opportunity. [actions/activity.ts](actions/activity.ts) holds every read and write, guarded by `p-activities`.
+
+- **Company.** `Activity.dbCode` scopes every query, so a general activity still belongs to one company. The upsert sets it from the session on create and never changes it.
+
+- **Two ways in.** The `/activities` page lists every activity in the company as a table, with add, edit and view pages where the opportunity is optional. The Activities tab on an opportunity's view page shows a timeline and a reading pane, and adds through a modal with the opportunity fixed. The opportunities list's Create Activity row action opens that modal. Both forms share [use-activity-form.ts](hooks/use-activity-form.ts) and `activity-form-fields.tsx`, so a field change goes in one place.
+- **Opportunity link.** A general activity can get an opportunity on edit. Once linked, it never moves to another one, and the server rejects the change.
+- **Lead.** Only a general event stores a lead (`CalendarEvent.leadCode`). With an opportunity, the server clears it, and the pane shows the opportunity's lead or business partner instead, so the two never disagree.
+- **Its event.** Each `Activity` owns one `CalendarEvent`. The upsert copies the title and description to it, and delete and restore move both rows together. A task's due date is the event's start and end, with the system event type `TASK` (`CALENDAR_EVENT_TYPE_CODES`), which the form never lists.
+- **Who sees what.** The super user sees every activity in the current company. Everyone else sees tasks assigned to them, plus events they take part in or created. `getActivityVisibilityWhere` in [lib/activity.ts](lib/activity.ts) builds the filter, and every read and mutation applies it, so a code from someone else's activity reads as missing.
+- **Assignee.** A new task starts assigned to the sender, except for the super user, who picks one. Without the `assign` action, the server sets a new task's assignee to the sender and keeps the stored one on edit, whatever the request says.
+- **Status.** Mark as done, Reopen and Cancel task each need their own action, `complete`, `reopen` or `cancel` (`TASK_STATUS_ACTIONS`). The user must also be the assignee or have `assign`. The upsert never changes a status, so these three are the only way to change it.
+- **Other actions.** Show deleted needs `restore` and export needs `export`. The server drops the flag or returns no rows without them, so hiding the button is not the only check. A body upload accepts `create` or `edit`.
+- **Overdue.** An open task past its due time, and an all-day task once its day ends. Nothing stores it, so `splitOverdueFilter` in [lib/activity.ts](lib/activity.ts) turns the Yes or No filter into a date check, and the column can't sort. A new task is due tomorrow at 5 PM, so it never starts overdue.
+- **Reading pane.** A search, filter or Show deleted change clears `?activity=`. The first load keeps it, so a shared link still opens the activity.
+- **All day.** The form runs `normalizeAllDayRange` in the browser before it submits. The server stores the dates as sent, because `startOfDay` there uses the server's time zone and moves the day.
+- **Paging.** Both lists show the newest first, by `createdAt` then `id`. The timeline pages by cursor, and `id` breaks ties so rows never repeat or skip. `sortDate` (a copy of the event start) backs the date filter and the table's Due / When sort.
+- **Body.** Plate JSON in `body`, plain text in `bodyText` for search, uploads under the `activities` key.
+
+## Calendar
+
+`/calendar` shows every `CalendarEvent` the user can see, guarded by `p-calendar`. [actions/calendar-event.ts](actions/calendar-event.ts) holds the reads and writes. The UI kit is in [components/full-calendar/](components/full-calendar/), ported from LIS.
+
+- **Two kinds of event.** A standalone event is made on the calendar. An activity's event belongs to its `Activity` and is locked here. The server returns 403 on edit, move, resize, delete or restore, and the page opens its details instead of the form. Change it from Activities.
+- **Who sees what.** The super user sees every event in the company. Everyone else sees standalone events they created or take part in, plus activity events that `getActivityVisibilityWhere` lets them see. `getCalendarEventVisibilityWhere` in [lib/calendar-event.ts](lib/calendar-event.ts) builds the filter. It goes in `where.AND`, because the global search sets its own `OR` and would replace it.
+- **Type.** An event takes its color from its type, and the type form offers solid colors only, since a soft fill is too pale for a dot. The form never lists the `TASK` type, and the upsert rejects it, but the legend and type filter show it so tasks can be filtered.
+- **Drag and resize.** Both open a confirm before saving. The upsert replaces every field, so the move re-sends the row's participants, lead, link and notes.
+- **Notes.** Only a standalone event has notes, plain text in `CalendarEvent.notes`. An activity keeps its notes in its rich text body.
+- **All day.** Same as Activities. The browser runs `normalizeAllDayRange` before every save.
+- **Permissions.** Show deleted needs `restore` on the server too. Export needs `export` but is only hidden in the UI, since it writes the rows already loaded. The details box's Open activity link needs `p-activities` view.
+
 ## File attachments
 
-- **Where the files are.** On a flydrive disk at `STORAGE_PATH` (default `../lis-storage`), outside the project so uploads stay out of the dev watcher and the build. [lib/storage.ts](lib/storage.ts) owns it: `getDisk`, `getActiveDiskName`, `generateAttachmentKey`.
+- **Where the files are.** On a flydrive disk at `STORAGE_PATH` (default `../pxc-portal-storage`), outside the project so uploads stay out of the dev watcher and the build. [lib/storage.ts](lib/storage.ts) owns it: `getDisk`, `getActiveDiskName`, `generateAttachmentKey`.
 - **Where the metadata is.** The `FileAttachment` model, keyed by `moduleName` + `referenceId`. Generic on purpose: another module reuses the same table and routes, and only picks its own permission and limits. Limits live in [constants/file-attachment.ts](constants/file-attachment.ts).
 - **Uploading.** `POST /api/file-attachments`, one file per request, called over XHR. It is a route handler and not a server action because only XHR can report upload progress.
 - **Reading.** `GET /api/file-attachments/[id]`, session required. Previews inline; `?download=1` saves.
 - **Everything else.** Reads, deletes and links use the normal safe-action pattern.
 - **Deletes are permanent** for both attachments and links, so neither model has `deletedAt`. `deleteItem` only soft deletes, so an item's attachments survive for restore.
 - **Changing storage.** `pnpm files:migrate --from=<disk> --to=<disk>`, any two disks, either direction. See [docs/file-attachment-migration.md](docs/file-attachment-migration.md).
+
+## Rich text editor
+
+A Plate editor, used in forms as `RichTextEditorField` and on view pages as `<RichTextEditor mode='view' />`. [docs/rich-text-editor.md](docs/rich-text-editor.md) covers feature switches, uploads, saving and the focus fixes. Update that doc in the same change whenever the editor changes.
+
+- **Saving.** Store Plate JSON in a `Json?` column and call `syncEditorAttachments` inside the upsert transaction, or uploads stay as drafts and removed files never leave disk.
+- **Upload key.** Register each `uploadKey` in [constants/file-attachment.ts](constants/file-attachment.ts). An unregistered key gets a 403.
+- **Plate files.** Files under `components/ui/` came from the Plate registry and carry fixes, so don't re-add them with shadcn over the top.
 
 ## Reports
 

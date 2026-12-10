@@ -88,6 +88,22 @@ export const MENU_GROUPS: MenuGroup[] = [
         actions: [PERMISSIONS_ALLOWED_ACTIONS.VIEW]
       },
       {
+        title: 'Activities',
+        url: '/activities',
+        icon: Icons.task,
+        items: [],
+        subjects: PERMISSIONS_CODES.ACTIVITIES,
+        actions: [PERMISSIONS_ALLOWED_ACTIONS.VIEW]
+      },
+      {
+        title: 'Calendar',
+        url: '/calendar',
+        icon: Icons.calendarDays,
+        items: [],
+        subjects: PERMISSIONS_CODES.CALENDAR,
+        actions: [PERMISSIONS_ALLOWED_ACTIONS.VIEW]
+      },
+      {
         title: 'Items',
         url: '/items',
         icon: Icons.package,
