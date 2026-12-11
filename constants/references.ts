@@ -57,7 +57,7 @@ export const REF_COMMON_MAPPING: Record<RefCommonKey, RefCommonMappingValue> = {
     key: 'RefLeadStage',
     group: 'leads',
     slug: 'stages',
-    title: 'Lead Stages',
+    title: 'Stages',
     description: 'The stages a lead moves through.'
   }),
   RefIndustry: toRefCommonMapping({
@@ -117,7 +117,7 @@ export const REF_UNCOMMON_MAPPING: Record<RefUncommonKey, RefUncommonMappingValu
     key: 'RefOpportunityStage',
     group: 'opportunities',
     title: 'Stages',
-    url: `${REF_ROUTE_PREFIX}/opportunity-stages`,
+    url: `${REF_ROUTE_PREFIX}/opportunities/stages`,
     description: 'The stages an opportunity moves through and their win probability.'
   }
 }

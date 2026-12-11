@@ -58,10 +58,8 @@ import { BADGE_COLOR_FILTER_OPTIONS, toBadgeVariant } from '@/lib/color'
 export default function RefOpportunityStageContent() {
   const router = useRouter()
 
-  //* description and url come from the mapping, the title names the group too
-  const REF_COMMON_OBJ = REF_UNCOMMON_MAPPING.RefOpportunityStage
-  const { description } = REF_COMMON_OBJ
-  const title = 'Opportunity Stages'
+  const REF_OBJ = REF_UNCOMMON_MAPPING.RefOpportunityStage
+  const { title, description } = REF_OBJ
 
   const DATA_TABLE_UNIQUE_KEY = 'REF_OPPORTUNITY_STAGE'
   const LOWER_CASE_TITLE = title.toLowerCase()
@@ -205,7 +203,7 @@ export default function RefOpportunityStageContent() {
                 <>
                   <CanView subject={PERMISSIONS_CODES.REFERENCES} action={PERMISSIONS_ALLOWED_ACTIONS.VIEW}>
                     <TooltipWrapper label='View'>
-                      <Button variant='ghost' size='icon-sm' onClick={() => router.push(`${REF_COMMON_OBJ.url}/${code}/view`)}>
+                      <Button variant='ghost' size='icon-sm' onClick={() => router.push(`${REF_OBJ.url}/${code}/view`)}>
                         <Icons.eye className='text-muted-foreground size-4' />
                       </Button>
                     </TooltipWrapper>
@@ -213,7 +211,7 @@ export default function RefOpportunityStageContent() {
 
                   <CanView subject={PERMISSIONS_CODES.REFERENCES} action={PERMISSIONS_ALLOWED_ACTIONS.EDIT}>
                     <TooltipWrapper label='Edit'>
-                      <Button variant='ghost' size='icon-sm' onClick={() => router.push(`${REF_COMMON_OBJ.url}/${code}`)}>
+                      <Button variant='ghost' size='icon-sm' onClick={() => router.push(`${REF_OBJ.url}/${code}`)}>
                         <Icons.pencil className='text-muted-foreground size-4' />
                       </Button>
                     </TooltipWrapper>
@@ -407,7 +405,7 @@ export default function RefOpportunityStageContent() {
 
           <CanView subject={PERMISSIONS_CODES.REFERENCES} action={PERMISSIONS_ALLOWED_ACTIONS.CREATE}>
             <TooltipWrapper label={`Add ${SINGULAR_LOWER_CASE_TITLE}`}>
-              <Button type='button' onClick={() => router.push(`${REF_COMMON_OBJ.url}/add`)}>
+              <Button type='button' onClick={() => router.push(`${REF_OBJ.url}/add`)}>
                 <Icons.plus /> Add {SINGULAR_TITLE}
               </Button>
             </TooltipWrapper>
