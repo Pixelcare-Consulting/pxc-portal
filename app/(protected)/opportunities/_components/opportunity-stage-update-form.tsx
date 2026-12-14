@@ -34,8 +34,10 @@ type OpportunityStageUpdateFormProps = {
   opportunity: Pick<OpportunityRow, 'code' | 'title' | 'stageCode' | 'stage'>
   stageUpdate: OpportunityStageUpdateWithInclude | null
   isLoading?: boolean
+  presetStageCode?: string | null //* set by a kanban drop, the picker is locked to it
   onClose: () => void
   onSuccess: () => void
+  onConflict?: () => void
 }
 
 const toStageLabel = (stage: { name: string; probability: number }) => `${stage.name} · ${stage.probability}%`
@@ -45,18 +47,20 @@ export default function OpportunityStageUpdateForm({
   opportunity,
   stageUpdate,
   isLoading,
+  presetStageCode,
   onClose,
-  onSuccess
+  onSuccess,
+  onConflict
 }: OpportunityStageUpdateFormProps) {
   const isCreate = !stageUpdate
 
   const values = useMemo(
     () => ({
       opportunityCode: opportunity.code,
-      newStageCode: stageUpdate?.newStageCode ?? '',
+      newStageCode: stageUpdate?.newStageCode ?? presetStageCode ?? '',
       remarks: stageUpdate?.remarks ?? ''
     }),
-    [opportunity, stageUpdate]
+    [opportunity, stageUpdate, presetStageCode]
   )
 
   const form = useForm({
@@ -94,6 +98,13 @@ export default function OpportunityStageUpdateForm({
         }
 
         toast.error(result.message)
+
+        //* the stage moved in another tab, close and let the caller reload
+        if (result.status === 409) {
+          onClose()
+          onConflict?.()
+        }
+
         return
       }
 
@@ -172,7 +183,8 @@ export default function OpportunityStageUpdateForm({
                       data={stageOptions}
                       isLoading={stages.isLoading || isLoading}
                       isRequired
-                      description='Closing stages fill a blank actual close date'
+                      description={presetStageCode ? 'Set by where you dropped the card' : 'Closing stages fill a blank actual close date'}
+                      extendedProps={{ comboboxInputProps: { disabled: !!presetStageCode } }}
                     />
                   ) : (
                     <ReadOnlyField

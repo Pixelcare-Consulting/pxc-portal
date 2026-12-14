@@ -328,6 +328,7 @@ model Lead {
     cardCode                   String? //* sap lead code, set on create
     convertedAt                DateTime?
     convertedBy                Int?
+    stageChangedAt             DateTime  @default(now()) //* kanban order, only a stage move sets it
 
     createdAt DateTime  @default(now())
     updatedAt DateTime  @default(now()) @updatedAt
@@ -349,6 +350,7 @@ model Lead {
 
     @@index([dbCode])
     @@index([stageCode])
+    @@index([dbCode, stageCode, stageChangedAt]) //* kanban columns
     @@index([handledByCode])
     @@index([salesPersonCode])
     @@index([deletedAt])
@@ -395,6 +397,7 @@ model Opportunity {
     priorityCode      String?
     sourceCode        String?
     ownerCode         Int
+    stageChangedAt    DateTime  @default(now()) //* kanban order, only a stage move sets it
 
     createdAt DateTime  @default(now())
     updatedAt DateTime  @default(now()) @updatedAt
@@ -416,6 +419,7 @@ model Opportunity {
     @@index([dbCode, cardCode])
     @@index([leadCode])
     @@index([stageCode])
+    @@index([dbCode, stageCode, stageChangedAt]) //* kanban columns
     @@index([ownerCode])
     @@index([deletedAt])
 }

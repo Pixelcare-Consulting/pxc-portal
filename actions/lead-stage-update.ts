@@ -186,7 +186,7 @@ export const upsertLeadStageUpdate = action
         //* guarded on the stage read above, so a parallel update can't record the wrong previous stage
         const moved = await tx.lead.updateMany({
           where: { code: lead.code, stageCode: lead.stageCode, convertedAt: null },
-          data: { stageCode: newStageCode, updatedBy: userCode }
+          data: { stageCode: newStageCode, stageChangedAt: new Date(), updatedBy: userCode }
         })
 
         if (moved.count === 0) throw new StageChangedError()

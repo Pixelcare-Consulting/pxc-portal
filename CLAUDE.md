@@ -173,6 +173,7 @@ No route-guard step is needed: [proxy.ts](proxy.ts) fails closed, so any path th
 ## Shared helpers worth knowing before writing your own
 
 - `withCurrentOption` ([lib/form.ts](lib/form.ts)) keeps a record's own deleted/inactive related row selectable in a picker, labelled `(Deleted)`/`(Inactive)`. Any select fed by a "live rows only" query needs it, or editing an old record silently blanks the field.
+- `withShowDeletedAllowed` ([lib/authorization.ts](lib/authorization.ts)) turns off a list read's `isShowDeleted` unless the user has `restore` on the subject. Wrap the params with it in every `getDataTable<Entity>SvrClient`, because hiding the Show deleted button doesn't stop a hand-made request.
 - `buildPermissionTree` ([lib/permissions.ts](lib/permissions.ts)) turns a flat `Permission[]` into a nested tree.
 - `findMenuItemByUrl` ([lib/config.ts](lib/config.ts)) resolves the current path to its `MenuItem`, prefix-matching without letting `/users` claim `/usersettings`.
 - `handleTabChange` ([lib/event-handler.ts](lib/event-handler.ts)) holds tab state in the `?tab=` search param.
@@ -199,6 +200,7 @@ Both live in Postgres, scoped per company by `dbCode`. A lead also has a name-on
 - **Opportunity link.** An opportunity links either an unconverted portal lead or a SAP customer or supplier, picked with the `linkType` toggle. A BP link is checked against SAP and saves SAP's `CardName`.
 - **Stages.** The stage field is always disabled on both forms. Stages change only through a stage update (`LeadStageUpdate`, `OpportunityStageUpdate`), each with its own permission. The update is guarded on the stage it read, so a second tab gets a 409. An opportunity's status comes from its stage, and a closing stage fills a blank actual close date.
 - **Opportunity value.** `value` is a Prisma Decimal, so it crosses to the client as a string through `toOpportunityRow`.
+- **Kanban.** Both list pages open on the kanban board, one column per stage, and `?view=table` switches to the table. Dropping a card opens the stage update form with the new stage locked. Cards sort by `stageChangedAt`, then `id`, newest first. Only a stage update or a convert sets `stageChangedAt`, so an ordinary edit leaves a card where it is. [lib/kanban-server.ts](lib/kanban-server.ts) holds the order and the Show more cursor.
 
 ## Activities
 

@@ -39,7 +39,8 @@ export function AvatarList({ users, max = ACTIVITY_AVATAR_MAX, size = 'sm', clas
   const avatarSize = size === 'sm' ? 'sm' : 'default'
 
   return (
-    <AvatarGroup className={cn('shrink-0', className)}>
+    //! the tooltip trigger renames each avatar's data-slot, so the group's own ring misses them, ring every child here
+    <AvatarGroup className={cn('*:ring-background shrink-0 *:ring-2', className)}>
       {shown.map((user) => (
         <TooltipWrapper key={user.code} label={user.name}>
           <Avatar size={avatarSize}>

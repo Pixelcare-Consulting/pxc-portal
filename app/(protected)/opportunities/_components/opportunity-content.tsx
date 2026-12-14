@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useContext, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useAction } from 'next-safe-action/hooks'
 import { ColumnDef } from '@tanstack/react-table'
@@ -42,13 +42,19 @@ import { dateFilterFn, getSoftDeletedRowClassName, multiSelectFilterFn } from '@
 import { toBadgeVariant } from '@/lib/color'
 import { formatDate } from '@/lib/utils'
 import { exportToExcel } from '@/lib/xlsx'
-import { NO_PRODUCTS_LABEL, OPPORTUNITY_STATUS_OPTIONS, toOpportunityValueLabel } from '@/lib/opportunity'
+import { isClosedOpportunityStatus, NO_PRODUCTS_LABEL, OPPORTUNITY_STATUS_OPTIONS, toOpportunityValueLabel } from '@/lib/opportunity'
 import { DEFAULT_TABLE_INITIAL_STATE } from '@/constants/data-table'
 import { PERMISSIONS_ALLOWED_ACTIONS, PERMISSIONS_CODES } from '@/constants/permission'
 import { ACTIVITY_FORM_ADD, ACTIVITY_SEARCH_PARAMS } from '@/constants/activity'
 import { FilterOption } from '@/types/data-table'
 import DataTableRowActions, { DataTableRowAction } from '@/components/data-table/data-table-row-actions'
+import DataTableViewModeToggle from '@/components/data-table/data-table-view-mode-toggle'
+import KanbanBoard from '@/components/kanban/kanban-board'
+import { useKanbanOpportunities } from '@/hooks/safe-actions/opportunity'
+import { useViewMode } from '@/hooks/use-view-mode'
+import { AbilityContext } from '@/contexts/ability'
 import OpportunityStageUpdateForm from './opportunity-stage-update-form'
+import OpportunityKanbanCard from './opportunity-kanban-card'
 import OpportunityStatusBadge from './opportunity-status-badge'
 import OpportunityLinkCell, { toOpportunityLinkLabel } from './opportunity-link-cell'
 
@@ -66,6 +72,14 @@ export default function OpportunityContent({ stageOptions }: OpportunityContentP
   const deleteConfirm = useConfirmAction<OpportunityTarget>()
   //* the row whose stage is being updated, the modal opens while it is set
   const [stageTarget, setStageTarget] = useState<OpportunityRow | null>(null)
+
+  //* a card dropped on another stage, the stage form opens locked to it
+  const [dropTarget, setDropTarget] = useState<{ opportunity: OpportunityRow; toStageCode: string } | null>(null)
+
+  const [viewMode, setViewMode] = useViewMode(['kanban', 'table'], 'kanban')
+  const isKanban = viewMode === 'kanban'
+
+  const ability = useContext(AbilityContext)
 
   const getRowActions = (opportunity: OpportunityRow): DataTableRowAction[] => [
     {
@@ -114,6 +128,23 @@ export default function OpportunityContent({ stageOptions }: OpportunityContentP
   ]
 
   const restoreConfirm = useConfirmAction<OpportunityTarget>()
+
+  //* a card has no inline buttons, so view, edit and delete lead its menu
+  const getCardActions = (opportunity: OpportunityRow): DataTableRowAction[] => {
+    const { code, title, deletedAt } = opportunity
+    const subject = PERMISSIONS_CODES.OPPORTUNITIES
+
+    if (deletedAt) {
+      return [{ label: 'Restore', icon: <Icons.restore />, subject, action: PERMISSIONS_ALLOWED_ACTIONS.RESTORE, onClick: () => restoreConfirm.open({ code, title }) }] // prettier-ignore
+    }
+
+    return [
+      { label: 'View', icon: <Icons.eye />, subject, action: PERMISSIONS_ALLOWED_ACTIONS.VIEW, onClick: () => router.push(`/opportunities/${code}/view`) }, // prettier-ignore
+      { label: 'Edit', icon: <Icons.pencil />, subject, action: PERMISSIONS_ALLOWED_ACTIONS.EDIT, onClick: () => router.push(`/opportunities/${code}`) }, // prettier-ignore
+      { label: 'Delete', icon: <Icons.trash />, isDestructive: true, subject, action: PERMISSIONS_ALLOWED_ACTIONS.DELETE, onClick: () => deleteConfirm.open({ code, title }) }, // prettier-ignore
+      ...getRowActions(opportunity)
+    ]
+  }
 
   const columns: ColumnDef<OpportunityRow>[] = [
     {
@@ -289,6 +320,34 @@ export default function OpportunityContent({ stageOptions }: OpportunityContentP
 
   const isLoading = dataTableOpportunitiesSvr.isLoading
 
+  const board = useKanbanOpportunities(
+    { globalFilter: params.globalFilter, columnFilters: params.columnFilters, isShowDeleted: params.isShowDeleted },
+    isKanban,
+    refreshKey
+  )
+
+  const canUpdateStage = !!ability?.can(PERMISSIONS_ALLOWED_ACTIONS.CREATE, PERMISSIONS_CODES.OPPORTUNITY_STAGE_UPDATES)
+
+  //* both views reload after a change, the board only while it shows
+  const refetchView = () => {
+    refetch()
+    if (isKanban) board.refetch()
+  }
+
+  const handleStageDropSuccess = () => {
+    if (dropTarget) {
+      const toStage = board.columns.find((column) => column.stage.code === dropTarget.toStageCode)?.stage
+      const isClosing = isClosedOpportunityStatus(toStage?.status)
+
+      //* same rule as the server, a closing stage fills a blank close date
+      board.moveCard(dropTarget.opportunity.code, dropTarget.toStageCode, (card) =>
+        isClosing && !card.actualCloseDate ? { actualCloseDate: new Date() } : {}
+      )
+    }
+
+    refetch()
+  }
+
   const handleExport = async () => {
     const visibleColumns = table.getVisibleLeafColumns().filter((column) => column.id !== 'actions' && column.columnDef.meta?.exportValue)
 
@@ -340,7 +399,7 @@ export default function OpportunityContent({ stageOptions }: OpportunityContentP
         if (!response || !result) throw { message: labels.failed, unExpectedError: true }
 
         if (!result.error) {
-          refetch()
+          refetchView()
           return result.message
         }
 
@@ -368,9 +427,11 @@ export default function OpportunityContent({ stageOptions }: OpportunityContentP
       <Header title='Opportunities' description='Track the deals the team is trying to win'>
         <div className='flex w-full flex-wrap items-center justify-center gap-2 lg:ml-auto lg:w-auto lg:justify-end'>
           {/* //* the paging rides in the header on a phone, its own row once space runs out */}
-          <div className='order-last flex w-full justify-center lg:hidden'>
-            <DataTablePagination table={table} isServerSide isCompact />
-          </div>
+          {!isKanban && (
+            <div className='order-last flex w-full justify-center lg:hidden'>
+              <DataTablePagination table={table} isServerSide isCompact />
+            </div>
+          )}
 
           <CanView subject={PERMISSIONS_CODES.OPPORTUNITIES} action={PERMISSIONS_ALLOWED_ACTIONS.CREATE}>
             <TooltipWrapper label='Add Opportunity'>
@@ -381,17 +442,29 @@ export default function OpportunityContent({ stageOptions }: OpportunityContentP
           </CanView>
 
           <div className='flex shrink-0 items-center gap-2'>
-            <DataTableRefreshButton onRefresh={refreshTable} isLoading={isLoading} />
+            <DataTableViewModeToggle viewMode={viewMode} onViewModeChange={setViewMode} modes={['kanban', 'table']} />
 
-            <DataTableShowDeletedToggle isShowDeleted={isShowDeleted} onToggle={setIsShowDeleted} isLoading={isLoading} />
+            <DataTableRefreshButton onRefresh={refreshTable} isLoading={isKanban ? board.isLoading : isLoading} />
+
+            {/* //* only a user who can restore sees deleted opportunities, the server checks it too */}
+            <CanView subject={PERMISSIONS_CODES.OPPORTUNITIES} action={PERMISSIONS_ALLOWED_ACTIONS.RESTORE}>
+              <DataTableShowDeletedToggle
+                isShowDeleted={isShowDeleted}
+                onToggle={setIsShowDeleted}
+                isLoading={isKanban ? board.isLoading : isLoading}
+              />
+            </CanView>
 
             <CanView subject={PERMISSIONS_CODES.OPPORTUNITIES} action={PERMISSIONS_ALLOWED_ACTIONS.EXPORT}>
               <DataTableExportButton onExport={handleExport} isLoading={dataTableOpportunitiesSvrExport.isExecuting} />
             </CanView>
 
-            <DataTableViewOptions table={table} isHideLabel align='end' />
-
-            <DataTableActionsOptions table={table} isHideLabel />
+            {!isKanban && (
+              <>
+                <DataTableViewOptions table={table} isHideLabel align='end' />
+                <DataTableActionsOptions table={table} isHideLabel />
+              </>
+            )}
           </div>
         </div>
       </Header>
@@ -408,15 +481,50 @@ export default function OpportunityContent({ stageOptions }: OpportunityContentP
             </DataTableColumnFilterWrapper>
           </DataTableToolbar>
 
-          <DataTable
-            table={table}
-            isLoading={isLoading}
-            isServerSide
-            getRowClassName={getSoftDeletedRowClassName}
-            paginationClassName='max-lg:hidden'
-          />
+          {isKanban ? (
+            <div className='min-h-0 flex-1'>
+              <KanbanBoard
+                columns={board.columns}
+                isLoading={board.isLoading}
+                loadingStageCode={board.loadingStageCode}
+                emptyLabel='No opportunities'
+                onLoadMore={board.loadMore}
+                getHref={(opportunity) => `/opportunities/${opportunity.code}/view`}
+                canDrag={() => canUpdateStage}
+                getDropBlockedLabel={() => null}
+                onDrop={(opportunity, toStage) => setDropTarget({ opportunity, toStageCode: toStage.code })}
+                renderCard={(opportunity, stage) => (
+                  <OpportunityKanbanCard
+                    opportunity={opportunity}
+                    isClosed={isClosedOpportunityStatus(stage.status)}
+                    actions={getCardActions(opportunity)}
+                  />
+                )}
+              />
+            </div>
+          ) : (
+            <DataTable
+              table={table}
+              isLoading={isLoading}
+              isServerSide
+              getRowClassName={getSoftDeletedRowClassName}
+              paginationClassName='max-lg:hidden'
+            />
+          )}
         </DataTableContainer>
       </ContentWrapper>
+
+      {dropTarget && (
+        <OpportunityStageUpdateForm
+          isOpen={!!dropTarget}
+          opportunity={dropTarget.opportunity}
+          stageUpdate={null}
+          presetStageCode={dropTarget.toStageCode}
+          onClose={() => setDropTarget(null)}
+          onSuccess={handleStageDropSuccess}
+          onConflict={board.refetch}
+        />
+      )}
 
       {stageTarget && (
         <OpportunityStageUpdateForm
@@ -424,7 +532,8 @@ export default function OpportunityContent({ stageOptions }: OpportunityContentP
           opportunity={stageTarget}
           stageUpdate={null}
           onClose={() => setStageTarget(null)}
-          onSuccess={refetch}
+          onSuccess={refetchView}
+          onConflict={refetchView}
         />
       )}
 

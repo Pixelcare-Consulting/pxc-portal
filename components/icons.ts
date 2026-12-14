@@ -118,7 +118,8 @@ import {
   CalendarRange,
   Columns,
   Grid2X2,
-  Grid3X3
+  Grid3X3,
+  SquareKanban
 } from 'lucide-react'
 
 export const Icons = {
@@ -240,7 +241,8 @@ export const Icons = {
   calendarRange: CalendarRange,
   columns: Columns,
   grid2x2: Grid2X2,
-  grid3x3: Grid3X3
+  grid3x3: Grid3X3,
+  kanban: SquareKanban
 }
 
 export type Icon = LucideIcon
