@@ -22,6 +22,8 @@ import { SUPER_USER_ROLE_KEY } from '@/constants/role'
 import { toFullName } from '@/lib/user'
 import { findEmployeeProfileRowError } from '@/actions/user-employee-profile'
 import { EmployeeProfileRow } from '@/schema/user-employee-profile'
+import { PERMISSIONS_CODES } from '@/constants/permission'
+import { withShowDeletedAllowed } from '@/lib/authorization'
 
 const COMMON_USER_INCLUDE = {
   role: true
@@ -148,7 +150,7 @@ export async function getDataTableUsersSvr(params: DataTableParams) {
 export const getDataTableUsersSvrClient = action
   .use(authenticationMiddleware)
   .inputSchema(dataTableParamsSchema)
-  .action(async ({ parsedInput }) => getDataTableUsersSvr(parsedInput))
+  .action(async ({ ctx, parsedInput }) => getDataTableUsersSvr(withShowDeletedAllowed(ctx.ability, PERMISSIONS_CODES.USERS, parsedInput)))
 
 export async function getUserById(id: string) {
   if (!id) return null

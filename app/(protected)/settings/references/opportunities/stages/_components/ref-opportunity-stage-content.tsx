@@ -414,11 +414,14 @@ export default function RefOpportunityStageContent() {
           <div className='flex max-w-full flex-wrap items-center justify-center gap-2'>
             <DataTableRefreshButton onRefresh={refreshTable} isLoading={dataTableRefCommonSvr.isLoading} />
 
-            <DataTableShowDeletedToggle
-              isShowDeleted={isShowDeleted}
-              onToggle={setIsShowDeleted}
-              isLoading={dataTableRefCommonSvr.isLoading}
-            />
+            {/* //* only a user who can restore sees deleted rows, the server checks it too */}
+            <CanView subject={PERMISSIONS_CODES.REFERENCES} action={PERMISSIONS_ALLOWED_ACTIONS.RESTORE}>
+              <DataTableShowDeletedToggle
+                isShowDeleted={isShowDeleted}
+                onToggle={setIsShowDeleted}
+                isLoading={dataTableRefCommonSvr.isLoading}
+              />
+            </CanView>
 
             <CanView subject={PERMISSIONS_CODES.REFERENCES} action={PERMISSIONS_ALLOWED_ACTIONS.EXPORT}>
               <DataTableExportButton onExport={handleExport} isLoading={dataTableRefCommonsSvrExport.isExecuting} />

@@ -15,6 +15,7 @@ import { reportFormSchema, reportModuleSchema } from '@/schema/report'
 import { ReportModuleKey } from '@/constants/report'
 import { SUPER_USER_ROLE_KEY } from '@/constants/role'
 import { PERMISSIONS_ALLOWED_ACTIONS, PERMISSIONS_CODES } from '@/constants/permission'
+import { withShowDeletedAllowed } from '@/lib/authorization'
 
 //* every column but data, a report file can be large
 const COMMON_REPORT_LIST_SELECT = {
@@ -161,7 +162,7 @@ export async function getDataTableReportsSvr(params: DataTableParams) {
 export const getDataTableReportsSvrClient = action
   .use(authenticationMiddleware)
   .inputSchema(dataTableParamsSchema)
-  .action(async ({ parsedInput }) => getDataTableReportsSvr(parsedInput))
+  .action(async ({ ctx, parsedInput }) => getDataTableReportsSvr(withShowDeletedAllowed(ctx.ability, PERMISSIONS_CODES.REPORTS, parsedInput)))
 
 //* one default per module and type, the report viewer opens a dashboard and a paginated report
 async function clearOtherDefaults(tx: Prisma.TransactionClient, report: { moduleKey: string; type: ReportType; code: number }) {

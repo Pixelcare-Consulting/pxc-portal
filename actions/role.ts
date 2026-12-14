@@ -11,6 +11,8 @@ import { paramsSchema } from '@/schema/common'
 import { logger } from '@/lib/logger'
 import { roleFormSchema } from '@/schema/role'
 import { FilterOption } from '@/types/data-table'
+import { PERMISSIONS_CODES } from '@/constants/permission'
+import { withShowDeletedAllowed } from '@/lib/authorization'
 
 const ROLE_DETAIL_INCLUDE = {
   rolePermissions: true,
@@ -104,7 +106,7 @@ export async function getDataTableRolesSvr(params: DataTableParams) {
 export const getDataTableRolesSvrClient = action
   .use(authenticationMiddleware)
   .inputSchema(dataTableParamsSchema)
-  .action(async ({ parsedInput }) => getDataTableRolesSvr(parsedInput))
+  .action(async ({ ctx, parsedInput }) => getDataTableRolesSvr(withShowDeletedAllowed(ctx.ability, PERMISSIONS_CODES.ROLES, parsedInput)))
 
 export const upsertRole = action
   .use(authenticationMiddleware)
