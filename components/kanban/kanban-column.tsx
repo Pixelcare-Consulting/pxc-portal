@@ -55,7 +55,6 @@ export default function KanbanColumn({
         isOver && !isBlocked && 'outline-3 -outline-offset-5 outline-black outline-dashed'
       )}
     >
-
       <div className='bg-background/80 text-foreground mb-2 rounded-lg border px-2.5 py-2 shadow-xs'>
         <div className='flex min-w-0 items-center gap-2'>
           <span className={cn(classNames.dot, 'size-2 shrink-0 rounded-full border-0 p-0')} />
@@ -69,7 +68,7 @@ export default function KanbanColumn({
 
           {/* //* the pill compacts from 10K, the tooltip keeps the exact count */}
           <TooltipWrapper label={`${total.toLocaleString('en-US')} in this stage`}>
-            <span className='bg-background ml-auto inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full border px-1.5 text-[11px] font-medium'>
+            <span className='bg-sidebar text-sidebar-foreground ml-auto inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1.5 text-[11px] font-medium'>
               {formatCount(total)}
             </span>
           </TooltipWrapper>

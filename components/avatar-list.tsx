@@ -45,7 +45,9 @@ export function AvatarList({ users, max = ACTIVITY_AVATAR_MAX, size = 'sm', clas
         <TooltipWrapper key={user.code} label={user.name}>
           <Avatar size={avatarSize}>
             <AvatarImage className='object-cover object-center' src={user.image ?? ''} alt={user.name} />
-            <AvatarFallback className='bg-primary text-primary-foreground font-medium'>{toInitials(user.name)}</AvatarFallback>
+            <AvatarFallback className='text-primary bg-[color-mix(in_oklch,var(--primary)_15%,var(--background))] font-medium'>
+              {toInitials(user.name)}
+            </AvatarFallback>
           </Avatar>
         </TooltipWrapper>
       ))}
