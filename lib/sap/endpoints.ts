@@ -15,6 +15,8 @@ import {
   SapItemPriceParams,
   SapItemPriceResult,
   SapManufacturer,
+  SapOrder,
+  SapOrderBody,
   SapQuotation,
   SapQuotationBody,
   SapSalesPerson,
@@ -109,6 +111,17 @@ export const SAP_ENDPOINTS = {
   'quotations.update': endpoint<undefined, SapQuotationBody, DocEntryParams>({
     method: 'PATCH',
     path: (p) => `Quotations(${p.docEntry})`,
+    headers: { 'B1S-ReplaceCollectionsOnPatch': 'true' }
+  }),
+
+  //* sales orders
+  'orders.list': endpoint<SapCollection<SapOrder>>({ method: 'GET', path: 'Orders' }),
+  'orders.count': endpoint<number>({ method: 'GET', path: 'Orders/$count' }),
+  'orders.get': endpoint<SapOrder, undefined, DocEntryParams>({ method: 'GET', path: (p) => `Orders(${p.docEntry})` }),
+  'orders.create': endpoint<SapOrder, SapOrderBody>({ method: 'POST', path: 'Orders' }),
+  'orders.update': endpoint<undefined, SapOrderBody, DocEntryParams>({
+    method: 'PATCH',
+    path: (p) => `Orders(${p.docEntry})`,
     headers: { 'B1S-ReplaceCollectionsOnPatch': 'true' }
   }),
 

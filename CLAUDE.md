@@ -181,14 +181,19 @@ No route-guard step is needed: [proxy.ts](proxy.ts) fails closed, so any path th
 - `useConfirmAction` ([hooks/use-confirm-action.ts](hooks/use-confirm-action.ts)) is the confirm-modal-then-mutate flow used by delete/restore buttons.
 - `add`, `subtract`, `multiply`, `divide`, `round` ([lib/math.ts](lib/math.ts)) do money math on mathjs BigNumbers, since plain floats drift. Use them for any amount, not `+` and `*`.
 
-## Sales quotations
+## Sales quotations and sales orders
 
-The module has no Prisma model. Every read and write goes to the SAP Service Layer on the session's `dbCode`, the same as Business Partners.
+Neither module has a Prisma model. Every read and write goes to the SAP Service Layer on the session's `dbCode`, the same as Business Partners. Quotations are SAP `Quotations` (object `23`), orders are `Orders` (object `17`). Each module keeps its own actions, schema, hooks and form. Only the document parts below are shared, so a change to one module never needs the other.
 
-- **Pickers.** The business partner (customers and SAP leads), item and G/L account pickers all live in [picker-modals.tsx](<app/(protected)/sales-quotations/_components/picker-modals.tsx>) and share one `PickerTable`. Add a new picker there.
+- **Shared code.** [lib/sales-document.ts](lib/sales-document.ts) holds the row types, totals, line mapping and doc no. search. [constants/sales-document.ts](constants/sales-document.ts) holds the status, currency and type options. [components/sales-document/](components/sales-document/) holds the lines table, totals, summary and status badges.
+- **Where the SAP reads live.** BP defaults, the sales BP picker and `checkBpActive` are in [actions/business-partner.ts](actions/business-partner.ts). The item picker and item defaults are in [actions/item.ts](actions/item.ts). Lookups, the G/L picker, exchange rates, series and owners stay in [actions/sales-quotation.ts](actions/sales-quotation.ts), and the order actions call them.
+- **Pickers.** Every picker modal lives in [components/picker-modals.tsx](components/picker-modals.tsx) and shares one `PickerTable`, including the lead, opportunity and BP pickers that activities and calendar use. Add a new picker there. Their server tables load through `useServerTable` in [hooks/use-server-table.ts](hooks/use-server-table.ts).
 - **G/L account.** A Service line picks its account from a modal backed by `getDataTableGLAccountsSvr`, not a search combobox. A chart of accounts can be too large to list in a dropdown.
-- **Saving lines.** `quotations.update` sends `B1S-ReplaceCollectionsOnPatch: true`, so SAP drops any line the PATCH leaves out. Always send the full set of lines and text rows, or SAP deletes the missing ones.
-- **Totals.** [lib/sales-quotation.ts](lib/sales-quotation.ts) works out the live totals with [lib/math.ts](lib/math.ts). The form's figures are a preview, and the view page shows SAP's numbers.
+- **Saving lines.** `quotations.update` and `orders.update` send `B1S-ReplaceCollectionsOnPatch: true`, so SAP drops any line the PATCH leaves out. Always send the full set of lines and text rows, or SAP deletes the missing ones.
+- **Totals.** [lib/sales-document.ts](lib/sales-document.ts) works out the live totals with [lib/math.ts](lib/math.ts). The form's figures are a preview, and the view page shows SAP's numbers.
+- **Copy to Sales Order.** The quotation list's copy button opens `/sales-orders/add?quotation=<DocEntry>`, shown only for an open quotation and a user with `p-sales-orders` create. The form starts with the quotation's open lines at their remaining quantity, each linked by `BaseType`, `BaseEntry` and `BaseLine`. The BP and type are locked. `toSapLine` sends the link only on a new line, and the upsert returns 409 when the quotation closed or changed in the meantime.
+- **Order line rules.** These match the SAP client. A closed line is fully locked. A partly delivered line keeps its item, price, discount and tax code and can't be removed, and its quantity can't drop below what was delivered. SAP rejects a new price, discount or tax code there with ODBC -1029. `checkOrderLineRules` in [lib/sales-order.ts](lib/sales-order.ts) checks the same rules on the server.
+- **Order fields.** The Delivery Date is required and starts empty. Ship-to defaults to the BP's `ShipToDefault`. The order module has no Report tab.
 
 ## Leads and opportunities
 

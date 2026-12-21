@@ -109,6 +109,15 @@ export const DEFAULT_PERMISSIONS: PermissionCreateManyInput[] = [
     allowedActions: ['view', 'create', 'edit', 'export']
   },
   {
+    code: PERMISSIONS_CODES['SALES_ORDERS'],
+    name: 'Sales Orders',
+    description: 'SAP Sales Orders Module',
+    isParent: false,
+    parentCode: null,
+    isSystem: true,
+    allowedActions: ['view', 'create', 'edit', 'export']
+  },
+  {
     code: PERMISSIONS_CODES['LEADS'],
     name: 'Leads',
     description: 'Leads Module',

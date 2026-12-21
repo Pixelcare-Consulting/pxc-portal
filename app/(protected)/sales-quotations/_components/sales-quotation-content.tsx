@@ -137,6 +137,17 @@ export default function SalesQuotationContent() {
                 </TooltipWrapper>
               </CanView>
             )}
+
+            {/* //* only an open quotation can be copied, as in sap */}
+            {isDocumentOpen(original) && (
+              <CanView subject={PERMISSIONS_CODES.SALES_ORDERS} action={PERMISSIONS_ALLOWED_ACTIONS.CREATE}>
+                <TooltipWrapper label='Copy to Sales Order'>
+                  <Button variant='ghost' size='icon-sm' onClick={() => router.push(`/sales-orders/add?quotation=${original.DocEntry}`)}>
+                    <Icons.copy className='text-muted-foreground size-4' />
+                  </Button>
+                </TooltipWrapper>
+              </CanView>
+            )}
           </DataTableActionsCellWrapper>
         )
       }
