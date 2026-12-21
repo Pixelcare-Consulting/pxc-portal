@@ -12,7 +12,7 @@ import { FullCalendarRenderGroupedEvents } from './full-calendar-render-grouped-
 import { useScrollPosition } from '@/hooks/full-calendar/use-scroll-position'
 import { getDayEventLayouts } from '@/lib/full-calendar'
 import { cn } from '@/lib/utils'
-import { HOUR_HEIGHT_PX } from '@/constants/full-calendar'
+import { HOUR_HEIGHT_PX, MAX_DAY_VIEW_LANES } from '@/constants/full-calendar'
 import { FullCalendarDayViewMultiDayEventsRow } from './full-calendar-day-view-multi-day-events-row'
 import { FullCalendarTimeline } from './full-calendar-timeline'
 
@@ -80,7 +80,7 @@ export function FullCalendarDayView({ singleDayEvents, multiDayEvents }: FullCal
     )
   })
 
-  const layouts = getDayEventLayouts(dayEvents)
+  const dayLayout = getDayEventLayouts(dayEvents, MAX_DAY_VIEW_LANES)
 
   return (
     <div className='flex h-full min-h-0'>
@@ -142,7 +142,7 @@ export function FullCalendarDayView({ singleDayEvents, multiDayEvents }: FullCal
                   </div>
                 ))}
 
-                <FullCalendarRenderGroupedEvents layouts={layouts} day={selectedDate} />
+                <FullCalendarRenderGroupedEvents {...dayLayout} day={selectedDate} />
               </div>
 
               <FullCalendarTimeline />

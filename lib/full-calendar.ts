@@ -1,10 +1,4 @@
-import {
-  CALENDAR_DATE_FORMAT,
-  CASCADE_MIN_WIDTH_PERCENT,
-  CASCADE_OFFSET_PERCENT,
-  MAX_SIDE_BY_SIDE_EVENTS,
-  WEEK_STARTS_ON
-} from '@/constants/full-calendar'
+import { CALENDAR_DATE_FORMAT, MIN_LAYOUT_DURATION_MINUTES, WEEK_STARTS_ON } from '@/constants/full-calendar'
 import { FullCalendarCell, FullCalendarViewMode, FullCalendarEvent } from '@/types/full-calendar'
 import {
   addDays,
@@ -99,6 +93,27 @@ export type FullCalendarEventLayout = {
   columnCount: number
 }
 
+//* the events a cluster has no room for, shown as one +n chip in its last lane
+export type FullCalendarOverflowLayout = {
+  //* the whole cluster, the list dialog shows every event in it
+  events: FullCalendarEvent[]
+  hiddenCount: number
+  //* the earliest hidden event, the chip sits at its start
+  startDate: string
+  column: number
+  columnCount: number
+}
+
+export type FullCalendarDayLayout = {
+  layouts: FullCalendarEventLayout[]
+  overflows: FullCalendarOverflowLayout[]
+}
+
+//! a zero length task would never overlap the one beside it and the two would stack
+function getLayoutEnd(event: FullCalendarEvent, start: number) {
+  return Math.max(parseISO(event.endDate).getTime(), start + MIN_LAYOUT_DURATION_MINUTES * 60_000)
+}
+
 //! a run of events chained by overlap, two clusters never touch so each is sized on its own
 function toOverlapClusters(dayEvents: FullCalendarEvent[]): FullCalendarEvent[][] {
   //! toSorted, sort would reorder the caller's array and that array comes from context
@@ -111,7 +126,7 @@ function toOverlapClusters(dayEvents: FullCalendarEvent[]): FullCalendarEvent[][
 
   for (const event of sorted) {
     const start = parseISO(event.startDate).getTime()
-    const end = parseISO(event.endDate).getTime()
+    const end = getLayoutEnd(event, start)
 
     //* starts after everything so far ended, so nothing here can reach it
     if (current.length > 0 && start >= clusterEnd) {
@@ -130,13 +145,13 @@ function toOverlapClusters(dayEvents: FullCalendarEvent[]): FullCalendarEvent[][
 }
 
 //* packs one cluster into lanes, an event reuses a lane once the last one in it has ended
-function toColumns(cluster: FullCalendarEvent[]): FullCalendarEventLayout[] {
+function toColumns(cluster: FullCalendarEvent[]) {
   const laneEnds: number[] = []
   const placed: { event: FullCalendarEvent; column: number }[] = []
 
   for (const event of cluster) {
     const start = parseISO(event.startDate).getTime()
-    const end = parseISO(event.endDate).getTime()
+    const end = getLayoutEnd(event, start)
 
     let column = laneEnds.findIndex((laneEnd) => start >= laneEnd)
     if (column === -1) column = laneEnds.length
@@ -145,34 +160,55 @@ function toColumns(cluster: FullCalendarEvent[]): FullCalendarEventLayout[] {
     placed.push({ event, column })
   }
 
-  return placed.map(({ event, column }) => ({ event, column, columnCount: laneEnds.length }))
+  return { placed, laneCount: laneEnds.length }
+}
+
+//! past maxLanes the last lane turns into a +n chip, thinner columns would leave every title unreadable
+function fitToLanes(cluster: FullCalendarEvent[], maxLanes: number): FullCalendarDayLayout {
+  const { placed, laneCount } = toColumns(cluster)
+
+  if (laneCount <= maxLanes) {
+    return { layouts: placed.map((item) => ({ ...item, columnCount: laneCount })), overflows: [] }
+  }
+
+  const chipColumn = maxLanes - 1
+  const shown = placed.filter((item) => item.column < chipColumn)
+  //* placed keeps the cluster's start order, so the first hidden one is the earliest
+  const hidden = placed.filter((item) => item.column >= chipColumn)
+
+  return {
+    layouts: shown.map((item) => ({ ...item, columnCount: maxLanes })),
+    overflows: [
+      { events: cluster, hiddenCount: hidden.length, startDate: hidden[0].event.startDate, column: chipColumn, columnCount: maxLanes }
+    ]
+  }
 }
 
 //* every event of one day with its lane, week and day views position from this
-export function getDayEventLayouts(dayEvents: FullCalendarEvent[]): FullCalendarEventLayout[] {
-  return toOverlapClusters(dayEvents).flatMap(toColumns)
+export function getDayEventLayouts(dayEvents: FullCalendarEvent[], maxLanes: number): FullCalendarDayLayout {
+  const day: FullCalendarDayLayout = { layouts: [], overflows: [] }
+
+  for (const cluster of toOverlapClusters(dayEvents)) {
+    const { layouts, overflows } = fitToLanes(cluster, maxLanes)
+    day.layouts.push(...layouts)
+    day.overflows.push(...overflows)
+  }
+
+  return day
 }
 
-export function getEventBlockStyle(event: FullCalendarEvent, day: Date, column: number, columnCount: number) {
-  const startDate = parseISO(event.startDate)
+//* each lane gets an equal share of the day column
+export function getLaneStyle(startDate: string, day: Date, column: number, columnCount: number) {
+  const start = parseISO(startDate)
   const dayStart = startOfDay(day)
-  const eventStart = startDate < dayStart ? dayStart : startDate
-  const startMinutes = differenceInMinutes(eventStart, dayStart)
+  const clampedStart = start < dayStart ? dayStart : start
+  const startMinutes = differenceInMinutes(clampedStart, dayStart)
 
   //* 1440 minutes in a day
   const top = (startMinutes / 1440) * 100
+  const width = 100 / columnCount
 
-  //* a few at once still fit side by side, each gets an equal share of the column
-  if (columnCount <= MAX_SIDE_BY_SIDE_EVENTS) {
-    const width = 100 / columnCount
-    return { top: `${top}%`, width: `${width}%`, left: `${column * width}%`, zIndex: column + 1 }
-  }
-
-  //! past that they cascade, equal shares would leave every title unreadable
-  //* each one is inset from the one behind it and the last runs to the edge
-  const left = Math.min(column * CASCADE_OFFSET_PERCENT, 100 - CASCADE_MIN_WIDTH_PERCENT)
-
-  return { top: `${top}%`, width: `${100 - left}%`, left: `${left}%`, zIndex: column + 1 }
+  return { top: `${top}%`, width: `${width}%`, left: `${column * width}%` }
 }
 
 export function getCalendarCells(selectedDate: Date): FullCalendarCell[] {
