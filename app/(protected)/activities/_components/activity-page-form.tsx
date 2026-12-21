@@ -1,6 +1,6 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
+import { useRouter } from 'nextjs-toploader/app'
 import { toast } from 'sonner'
 import { useAction } from 'next-safe-action/hooks'
 import { FormProvider } from 'react-hook-form'

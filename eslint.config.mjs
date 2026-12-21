@@ -27,7 +27,20 @@ const eslintConfig = defineConfig(
       '@typescript-eslint/no-empty-object-type': 'off',
       'jsx-a11y/alt-text': 'off',
       '@typescript-eslint/no-non-null-asserted-optional-chain': 'off',
-      'react-hooks/incompatible-library': 'off'
+      'react-hooks/incompatible-library': 'off',
+      //! next's own router never starts the loading bar
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: 'next/navigation',
+              importNames: ['useRouter'],
+              message: "Import useRouter from 'nextjs-toploader/app' so the loading bar shows."
+            }
+          ]
+        }
+      ]
     }
   },
   {

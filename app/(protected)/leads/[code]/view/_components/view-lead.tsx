@@ -1,6 +1,7 @@
 'use client'
 
-import { useRouter, useSearchParams } from 'next/navigation'
+import { useSearchParams } from 'next/navigation'
+import { useRouter } from 'nextjs-toploader/app'
 
 import { LeadWithInclude } from '@/actions/lead'
 import { OpportunityRow } from '@/actions/opportunity'
