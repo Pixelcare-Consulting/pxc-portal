@@ -284,7 +284,10 @@ export default function RoleContent() {
           <div className='flex shrink-0 items-center gap-2'>
             <DataTableRefreshButton onRefresh={refreshTable} isLoading={dataTableRolesSvr.isLoading} />
 
-            <DataTableShowDeletedToggle isShowDeleted={isShowDeleted} onToggle={setIsShowDeleted} isLoading={dataTableRolesSvr.isLoading} />
+            {/* //* only a user who can restore sees deleted rows, the server checks it too */}
+            <CanView subject={PERMISSIONS_CODES.ROLES} action={PERMISSIONS_ALLOWED_ACTIONS.RESTORE}>
+              <DataTableShowDeletedToggle isShowDeleted={isShowDeleted} onToggle={setIsShowDeleted} isLoading={dataTableRolesSvr.isLoading} />
+            </CanView>
 
             <CanView subject={PERMISSIONS_CODES.ROLES} action={PERMISSIONS_ALLOWED_ACTIONS.EXPORT}>
               <DataTableExportButton onExport={handleExport} isLoading={dataTableRolesSvrExport.isExecuting} />

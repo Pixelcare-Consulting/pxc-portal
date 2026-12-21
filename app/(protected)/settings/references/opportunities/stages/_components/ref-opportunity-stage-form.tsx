@@ -51,8 +51,8 @@ export default function RefOpportunityStageForm({ pageMetaData, refOpportunitySt
   const isCreate = code === 'add' || !refCommon
   const isSystem = refCommon?.isSystem
 
-  const REF_COMMON_OBJ = REF_UNCOMMON_MAPPING.RefOpportunityStage
-  const SINGULAR_TITLE = pluralize.singular(REF_COMMON_OBJ.title).toLowerCase()
+  const REF_OBJ = REF_UNCOMMON_MAPPING.RefOpportunityStage
+  const SINGULAR_TITLE = pluralize.singular(REF_OBJ.title).toLowerCase()
 
   const defaultValues = useMemo(
     () => ({
@@ -118,7 +118,7 @@ export default function RefOpportunityStageForm({ pageMetaData, refOpportunitySt
             router.refresh()
             //* overrides the form-level option so the fields clear
             form.reset(defaultValues, { keepDirtyValues: false })
-          } else router.replace(`${REF_COMMON_OBJ.url}/add`)
+          } else router.replace(`${REF_OBJ.url}/add`)
 
           return
         }
@@ -130,7 +130,7 @@ export default function RefOpportunityStageForm({ pageMetaData, refOpportunitySt
         //! a renamed code 404s on refresh, so a new url navigates
         //* replace, not push, so the old code stays out of history
         if (isSameUrl) router.refresh()
-        else router.replace(isCreate ? REF_COMMON_OBJ.url : `${REF_COMMON_OBJ.url}/${result.data.refOpportunityStage.code}`)
+        else router.replace(isCreate ? REF_OBJ.url : `${REF_OBJ.url}/${result.data.refOpportunityStage.code}`)
       }
     } catch (err: any) {
       logger.error(err, '[REF_OPPORTUNITY_STAGE_FORM_HANDLE_SUBMIT_ERROR]:')
@@ -144,7 +144,7 @@ export default function RefOpportunityStageForm({ pageMetaData, refOpportunitySt
         <Header title={pageMetaData.title} description={pageMetaData.description}>
           <div className='ml-auto flex items-center gap-2'>
             <TooltipWrapper label='Back'>
-              <Button type='button' variant='outline' onClick={() => router.push(REF_COMMON_OBJ.url)}>
+              <Button type='button' variant='outline' onClick={() => router.push(REF_OBJ.url)}>
                 <Icons.arrowLeft /> Back
               </Button>
             </TooltipWrapper>
@@ -190,13 +190,13 @@ export default function RefOpportunityStageForm({ pageMetaData, refOpportunitySt
 
                 <DropdownMenuContent className='w-auto min-w-20' align='end'>
                   <CanView subject={PERMISSIONS_CODES.REFERENCES} action={PERMISSIONS_ALLOWED_ACTIONS.CREATE}>
-                    <DropdownMenuItem onClick={() => router.push(`${REF_COMMON_OBJ.url}/add`)}>
+                    <DropdownMenuItem onClick={() => router.push(`${REF_OBJ.url}/add`)}>
                       <Icons.plus /> Add
                     </DropdownMenuItem>
                   </CanView>
 
                   <CanView subject={PERMISSIONS_CODES.REFERENCES} action={PERMISSIONS_ALLOWED_ACTIONS.VIEW}>
-                    <DropdownMenuItem onClick={() => router.push(`${REF_COMMON_OBJ.url}/${refCommon.code}/view`)}>
+                    <DropdownMenuItem onClick={() => router.push(`${REF_OBJ.url}/${refCommon.code}/view`)}>
                       <Icons.eye /> View
                     </DropdownMenuItem>
                   </CanView>
@@ -211,7 +211,7 @@ export default function RefOpportunityStageForm({ pageMetaData, refOpportunitySt
             <FieldGroup className='p-4'>
               <Row gap={5}>
                 <Column>
-                  <ReadOnlyFieldHeader title={REF_COMMON_OBJ.title} description={`Enter the details of the ${SINGULAR_TITLE}`} />
+                  <ReadOnlyFieldHeader title={REF_OBJ.title} description={`Enter the details of the ${SINGULAR_TITLE}`} />
                   <Separator className='mt-4' />
                 </Column>
 

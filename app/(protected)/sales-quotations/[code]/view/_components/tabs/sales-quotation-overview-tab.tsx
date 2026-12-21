@@ -10,11 +10,11 @@ import ReadOnlyField from '@/components/read-only-field'
 import Copy from '@/components/copy'
 import { Separator } from '@/components/ui/separator'
 import { ScrollArea } from '@/components/ui/scroll-area'
-import { DOC_TYPE_OPTIONS, formatQuotationNo, toCurrencyTypeLabel, toQuotationStatus } from '@/constants/sales-quotation'
+import { DOC_TYPE_OPTIONS, formatDocNo, toCurrencyTypeLabel, toDocumentStatus } from '@/constants/sales-document'
 import { toOptionLabel } from '@/constants/business-partner'
 import { formatDate } from '@/lib/utils'
 import { formatSapDateTime } from '@/lib/sap/utils'
-import QuotationStatusBadge from '../../../../_components/quotation-status-badge'
+import DocumentStatusBadge from '@/components/sales-document/document-status-badge'
 
 type SalesQuotationOverviewTabProps = {
   quotation: SapQuotation
@@ -79,11 +79,11 @@ export default function SalesQuotationOverviewTab({
           </Column>
 
           <Column md={6} lg={3}>
-            <ReadOnlyField title='No.' value={formatQuotationNo(seriesName, quotation.DocNum)} />
+            <ReadOnlyField title='No.' value={formatDocNo(seriesName, quotation.DocNum)} />
           </Column>
 
           <Column md={6} lg={3}>
-            <ReadOnlyField title='Status' value={<QuotationStatusBadge status={toQuotationStatus(quotation)} />} />
+            <ReadOnlyField title='Status' value={<DocumentStatusBadge status={toDocumentStatus(quotation)} />} />
           </Column>
 
           <Column md={6} lg={3}>

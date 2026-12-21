@@ -10,16 +10,11 @@ import { createAttachmentMoves, syncEditorAttachments } from '@/lib/file-attachm
 import { getRichTextPlainText, normalizeRichTextValue } from '@/lib/rich-text'
 import { Prisma } from '@/prisma/generated/client'
 import { PModels } from '@/types/prisma'
-import {
-  ActivitiesPageInput,
-  activitiesPageSchema,
-  activityCodeSchema,
-  activityFormSchema,
-  activityStatusSchema
-} from '@/schema/activity'
+import { ActivitiesPageInput, activitiesPageSchema, activityCodeSchema, activityFormSchema } from '@/schema/activity'
+import { cancelRecordSchema } from '@/schema/common'
 import { PERMISSIONS_ALLOWED_ACTIONS, PERMISSIONS_CODES } from '@/constants/permission'
 import { FILE_ATTACHMENT_MODULES } from '@/constants/file-attachment'
-import { ACTIVITY_PAGE_SIZE, CALENDAR_EVENT_TYPE_CODES, TASK_STATUS_ACTIONS } from '@/constants/activity'
+import { ACTIVITY_PAGE_SIZE, CALENDAR_EVENT_TYPE_CODES, CANCELLED_LOCKED_MESSAGE, REOPENED_EVENT_DATA } from '@/constants/activity'
 import z from 'zod'
 
 const ACTIVITY_USER_SELECT = { code: true, name: true, image: true, isActive: true, deletedAt: true } satisfies Prisma.UserSelect
@@ -30,11 +25,20 @@ const COMMON_ACTIVITY_INCLUDE = {
     include: {
       type: true,
       lead: { select: { code: true, name: true } },
-      participants: { include: { user: { select: ACTIVITY_USER_SELECT } }, orderBy: { user: { name: 'asc' } } }
+      participants: { include: { user: { select: ACTIVITY_USER_SELECT } }, orderBy: { user: { name: 'asc' } } },
+      cancelledByUser: { select: AUDIT_USER_SELECT }
     }
   },
   opportunity: {
-    select: { code: true, title: true, leadCode: true, cardCode: true, cardName: true, deletedAt: true, lead: { select: { code: true, name: true } } }
+    select: {
+      code: true,
+      title: true,
+      leadCode: true,
+      cardCode: true,
+      cardName: true,
+      deletedAt: true,
+      lead: { select: { code: true, name: true } }
+    }
   },
   assignee: { select: ACTIVITY_USER_SELECT },
   priority: true,
@@ -47,6 +51,9 @@ const COMMON_ACTIVITY_INCLUDE = {
 export type ActivityWithInclude = Prisma.ActivityGetPayload<{ include: typeof COMMON_ACTIVITY_INCLUDE }>
 
 const NOT_ALLOWED_MESSAGE = 'You are not allowed to do this!'
+const CHANGED_MESSAGE = 'It changed meanwhile, refresh and try again!'
+
+class StatusChangedError extends Error {}
 
 export async function getActivitiesPage(dbCode: string, viewer: ActivityViewer, input: ActivitiesPageInput) {
   const { opportunityCode, cursor, globalFilter, columnFilters, isShowDeleted } = input
@@ -241,10 +248,12 @@ export const upsertActivityClient = action
       const existing = isCreate
         ? null
         : await db.activity.findFirst({
-            where: { code, dbCode, deletedAt: null, ...getActivityVisibilityWhere(ctx) }
+            where: { code, dbCode, deletedAt: null, ...getActivityVisibilityWhere(ctx) },
+            include: { calendarEvent: { select: { isCancelled: true } } }
           })
 
       if (!isCreate && !existing) return { status: 404, error: true, message: 'Activity not found!', action: actionTag }
+      if (existing?.calendarEvent.isCancelled) return { status: 409, error: true, message: CANCELLED_LOCKED_MESSAGE, action: actionTag }
 
       //! a linked activity keeps its opportunity, a general one can be linked later
       const linkedOpportunityCode = existing?.opportunityCode ?? opportunityCode ?? null
@@ -342,8 +351,18 @@ export const upsertActivityClient = action
         //* the event mirrors the activity's text
         const eventFields = { ...eventData, title, description: description || null, updatedBy: userCode }
 
+        //! guarded, a cancel that lands after the check above rolls this save back
+        if (existing) {
+          const guarded = await tx.calendarEvent.updateMany({
+            where: { code: existing.calendarEventCode, isCancelled: false },
+            data: eventFields
+          })
+
+          if (guarded.count === 0) throw new StatusChangedError()
+        }
+
         const calendarEvent = existing
-          ? await tx.calendarEvent.update({ where: { code: existing.calendarEventCode }, data: eventFields })
+          ? await tx.calendarEvent.findUniqueOrThrow({ where: { code: existing.calendarEventCode } })
           : await tx.calendarEvent.create({ data: { ...eventFields, dbCode, createdBy: userCode } })
 
         if (parsedInput.type === 'EVENT') {
@@ -375,7 +394,7 @@ export const upsertActivityClient = action
                 type,
                 dbCode,
                 calendarEventCode: calendarEvent.code,
-                status: type === 'TASK' ? 'OPEN' : null,
+                status: 'OPEN', //* events too, so a cancel shows in the status column
                 createdBy: userCode
               },
               include: COMMON_ACTIVITY_INCLUDE
@@ -399,48 +418,156 @@ export const upsertActivityClient = action
       return { status: 200, error: false, message: `${label} saved successfully!`, action: actionTag, data: { activity } }
     } catch (err: any) {
       await moves.undo()
+
+      if (err instanceof StatusChangedError) return { status: 409, error: true, message: CANCELLED_LOCKED_MESSAGE, action: actionTag }
+
       logger.error(err, `[${actionTag}_ERROR]:`)
       return { status: 500, error: true, message: err instanceof Error ? err.message : 'Something went wrong!', action: actionTag }
     }
   })
 
-export const updateActivityStatusClient = action
+export const completeActivityClient = action
   .use(authenticationMiddleware)
   .use(tenantMiddleware)
-  .inputSchema(activityStatusSchema)
+  .inputSchema(activityCodeSchema)
   .action(async ({ ctx, parsedInput }) => {
     const { dbCode, userCode, ability } = ctx
-    const { code, status } = parsedInput
-    const actionTag = 'UPDATE_ACTIVITY_STATUS'
+    const actionTag = 'COMPLETE_ACTIVITY'
 
-    //* each status has its own action
-    if (!ability?.can(TASK_STATUS_ACTIONS[status], PERMISSIONS_CODES.ACTIVITIES)) {
+    if (!ability?.can(PERMISSIONS_ALLOWED_ACTIONS.COMPLETE, PERMISSIONS_CODES.ACTIVITIES)) {
       return { status: 403, error: true, message: NOT_ALLOWED_MESSAGE, action: actionTag }
     }
 
     try {
       const activity = await db.activity.findFirst({
-        where: { code, dbCode, deletedAt: null, ...getActivityVisibilityWhere(ctx) }
+        where: { code: parsedInput.code, dbCode, deletedAt: null, ...getActivityVisibilityWhere(ctx) }
       })
 
       if (!activity) return { status: 404, error: true, message: 'Activity not found!', action: actionTag }
-      if (activity.type !== 'TASK') return { status: 400, error: true, message: 'Only a task has a status!', action: actionTag }
+      if (activity.type !== 'TASK') return { status: 400, error: true, message: 'Only a task can be done!', action: actionTag }
 
       //* the assignee or a user who can assign
       const isAssignee = activity.assigneeCode === userCode
-      const canAssign = ability?.can(PERMISSIONS_ALLOWED_ACTIONS.ASSIGN, PERMISSIONS_CODES.ACTIVITIES)
+      const canAssign = ability.can(PERMISSIONS_ALLOWED_ACTIONS.ASSIGN, PERMISSIONS_CODES.ACTIVITIES)
 
       if (!isAssignee && !canAssign) return { status: 403, error: true, message: NOT_ALLOWED_MESSAGE, action: actionTag }
+      if (activity.status !== 'OPEN') return { status: 409, error: true, message: 'Only an open task can be done', action: actionTag }
 
-      const isDone = status === 'DONE'
-
-      await db.activity.update({
-        where: { code: activity.code },
-        data: { status, completedAt: isDone ? new Date() : null, completedBy: isDone ? userCode : null, updatedBy: userCode }
+      //* guarded on the status read, a cancel in another tab wins
+      const done = await db.activity.updateMany({
+        where: { code: activity.code, status: 'OPEN' },
+        data: { status: 'DONE', completedAt: new Date(), completedBy: userCode, updatedBy: userCode }
       })
 
-      return { status: 200, error: false, message: 'Task status updated successfully!', action: actionTag }
+      if (done.count === 0) return { status: 409, error: true, message: CHANGED_MESSAGE, action: actionTag }
+
+      return { status: 200, error: false, message: 'Task marked as done!', action: actionTag }
     } catch (err: any) {
+      logger.error(err, `[${actionTag}_ERROR]:`)
+      return { status: 500, error: true, message: err instanceof Error ? err.message : 'Something went wrong!', action: actionTag }
+    }
+  })
+
+//* the action alone decides, the assignee rule is only for done
+export const cancelActivityClient = action
+  .use(authenticationMiddleware)
+  .use(tenantMiddleware)
+  .inputSchema(cancelRecordSchema)
+  .action(async ({ ctx, parsedInput }) => {
+    const { dbCode, userCode, ability } = ctx
+    const { code, reason } = parsedInput
+    const actionTag = 'CANCEL_ACTIVITY'
+
+    if (!ability?.can(PERMISSIONS_ALLOWED_ACTIONS.CANCEL, PERMISSIONS_CODES.ACTIVITIES)) {
+      return { status: 403, error: true, message: NOT_ALLOWED_MESSAGE, action: actionTag }
+    }
+
+    try {
+      const activity = await db.activity.findFirst({
+        where: { code, dbCode, deletedAt: null, ...getActivityVisibilityWhere(ctx) },
+        include: { calendarEvent: { select: { isCancelled: true } } }
+      })
+
+      if (!activity) return { status: 404, error: true, message: 'Activity not found!', action: actionTag }
+      if (activity.calendarEvent.isCancelled) return { status: 409, error: true, message: 'Already cancelled', action: actionTag }
+
+      const isTask = activity.type === 'TASK'
+
+      if (isTask && activity.status !== 'OPEN') {
+        return { status: 409, error: true, message: 'Only an open task can be cancelled', action: actionTag }
+      }
+
+      //* the event carries the reason, the task keeps its status
+      //! both writes are guarded on the state read, so a racing tab rolls back
+      await db.$transaction(async (tx) => {
+        const event = await tx.calendarEvent.updateMany({
+          where: { code: activity.calendarEventCode, isCancelled: false },
+          data: { isCancelled: true, cancelReason: reason, cancelledAt: new Date(), cancelledBy: userCode, updatedBy: userCode }
+        })
+
+        //* an event's status follows too, only a task's is guarded since a done task can't be cancelled
+        const saved = await tx.activity.updateMany({
+          where: { code: activity.code, ...(isTask ? { status: 'OPEN' as const } : {}) },
+          data: { status: 'CANCELLED', updatedBy: userCode }
+        })
+
+        if (event.count === 0 || saved.count === 0) throw new StatusChangedError()
+      })
+
+      return { status: 200, error: false, message: `${isTask ? 'Task' : 'Event'} cancelled successfully!`, action: actionTag }
+    } catch (err: any) {
+      if (err instanceof StatusChangedError) return { status: 409, error: true, message: CHANGED_MESSAGE, action: actionTag }
+
+      logger.error(err, `[${actionTag}_ERROR]:`)
+      return { status: 500, error: true, message: err instanceof Error ? err.message : 'Something went wrong!', action: actionTag }
+    }
+  })
+
+//* reopens a done or cancelled task, or a cancelled event
+export const reopenActivityClient = action
+  .use(authenticationMiddleware)
+  .use(tenantMiddleware)
+  .inputSchema(activityCodeSchema)
+  .action(async ({ ctx, parsedInput }) => {
+    const { dbCode, userCode, ability } = ctx
+    const actionTag = 'REOPEN_ACTIVITY'
+
+    if (!ability?.can(PERMISSIONS_ALLOWED_ACTIONS.REOPEN, PERMISSIONS_CODES.ACTIVITIES)) {
+      return { status: 403, error: true, message: NOT_ALLOWED_MESSAGE, action: actionTag }
+    }
+
+    try {
+      const activity = await db.activity.findFirst({
+        where: { code: parsedInput.code, dbCode, deletedAt: null, ...getActivityVisibilityWhere(ctx) },
+        include: { calendarEvent: { select: { isCancelled: true } } }
+      })
+
+      if (!activity) return { status: 404, error: true, message: 'Activity not found!', action: actionTag }
+
+      const isTask = activity.type === 'TASK'
+      const isClosed = isTask ? activity.status !== 'OPEN' : activity.calendarEvent.isCancelled
+
+      if (!isClosed) return { status: 409, error: true, message: 'Already open', action: actionTag }
+
+      //! guarded on the state read, a task on its status and an event on its flag
+      await db.$transaction(async (tx) => {
+        const event = await tx.calendarEvent.updateMany({
+          where: { code: activity.calendarEventCode, ...(isTask ? {} : { isCancelled: true }) },
+          data: { ...REOPENED_EVENT_DATA, updatedBy: userCode }
+        })
+
+        const saved = await tx.activity.updateMany({
+          where: { code: activity.code, ...(isTask ? { status: { not: 'OPEN' as const } } : {}) },
+          data: { status: 'OPEN', completedAt: null, completedBy: null, updatedBy: userCode }
+        })
+
+        if (event.count === 0 || saved.count === 0) throw new StatusChangedError()
+      })
+
+      return { status: 200, error: false, message: `${isTask ? 'Task' : 'Event'} reopened successfully!`, action: actionTag }
+    } catch (err: any) {
+      if (err instanceof StatusChangedError) return { status: 409, error: true, message: CHANGED_MESSAGE, action: actionTag }
+
       logger.error(err, `[${actionTag}_ERROR]:`)
       return { status: 500, error: true, message: err instanceof Error ? err.message : 'Something went wrong!', action: actionTag }
     }

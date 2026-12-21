@@ -23,6 +23,7 @@ export const bpAddressFormSchema = z.object({
 })
 
 export const contactEmployeeFormSchema = z.object({
+  InternalCode: z.number().int().nullish(), //* sap's row key, empty on a new contact
   Name: z.string().trim().min(1, 'Contact ID is required').max(50, 'Must be at most 50 characters'),
   Title: optionalText(10),
   Position: optionalText(90),
@@ -95,6 +96,9 @@ export const businessPartnerTableLookupsSchema = z.object({
 })
 
 export const businessPartnerTableParamsSchema = dataTableParamsSchema.extend({ lookups: businessPartnerTableLookupsSchema })
+
+//* the sales document bp picker, customers and sap leads
+export const salesBpPickerParamsSchema = dataTableParamsSchema
 
 export type BPAddressForm = z.infer<typeof bpAddressFormSchema>
 export type ContactEmployeeForm = z.infer<typeof contactEmployeeFormSchema>

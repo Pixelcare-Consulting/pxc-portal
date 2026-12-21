@@ -48,8 +48,15 @@ import { PERMISSIONS_ALLOWED_ACTIONS, PERMISSIONS_CODES } from '@/constants/perm
 import { FilterOption } from '@/types/data-table'
 import DataTableRowActions, { DataTableRowAction } from '@/components/data-table/data-table-row-actions'
 import { AbilityContext } from '@/contexts/ability'
+import DataTableViewModeToggle from '@/components/data-table/data-table-view-mode-toggle'
+import KanbanBoard from '@/components/kanban/kanban-board'
+import { useKanbanLeads } from '@/hooks/safe-actions/lead'
+import { useViewMode } from '@/hooks/use-view-mode'
+import { LEAD_STAGE_CODES } from '@/constants/lead'
+import { KanbanStage } from '@/types/kanban'
 import LeadStageUpdateForm from './lead-stage-update-form'
 import ConvertLeadDialog from './convert-lead-dialog'
+import LeadKanbanCard from './lead-kanban-card'
 
 type LeadContentProps = {
   options: { stage: FilterOption[]; source: FilterOption[]; priority: FilterOption[]; industry: FilterOption[] }
@@ -70,6 +77,12 @@ export default function LeadContent({ options }: LeadContentProps) {
 
   //* the row being converted, the dialog opens while it is set
   const [convertTarget, setConvertTarget] = useState<LeadWithInclude | null>(null)
+
+  //* a card dropped on another stage, the stage form opens locked to it
+  const [dropTarget, setDropTarget] = useState<{ lead: LeadWithInclude; toStageCode: string } | null>(null)
+
+  const [viewMode, setViewMode] = useViewMode(['kanban', 'table'], 'kanban')
+  const isKanban = viewMode === 'kanban'
 
   const ability = useContext(AbilityContext)
 
@@ -127,6 +140,23 @@ export default function LeadContent({ options }: LeadContentProps) {
         //* a converted lead's new opportunities go to its customer
         onClick: () => router.push(isConverted ? `/opportunities/add?${cardQuery}` : `/opportunities/add?leadCode=${code}&leadName=${encodeURIComponent(name)}`)
       }
+    ]
+  }
+
+  //* a card has no inline buttons, so view, edit and delete lead its menu
+  const getCardActions = (lead: LeadWithInclude): DataTableRowAction[] => {
+    const { code, name, convertedAt, deletedAt } = lead
+    const subject = PERMISSIONS_CODES.LEADS
+
+    if (deletedAt) {
+      return [{ label: 'Restore', icon: <Icons.restore />, subject, action: PERMISSIONS_ALLOWED_ACTIONS.RESTORE, onClick: () => restoreConfirm.open({ code, name }) }] // prettier-ignore
+    }
+
+    return [
+      { label: 'View', icon: <Icons.eye />, subject, action: PERMISSIONS_ALLOWED_ACTIONS.VIEW, onClick: () => router.push(`/leads/${code}/view`) },
+      { label: 'Edit', icon: <Icons.pencil />, isHidden: !!convertedAt, subject, action: PERMISSIONS_ALLOWED_ACTIONS.EDIT, onClick: () => router.push(`/leads/${code}`) }, // prettier-ignore
+      { label: 'Delete', icon: <Icons.trash />, isHidden: !!convertedAt, isDestructive: true, subject, action: PERMISSIONS_ALLOWED_ACTIONS.DELETE, onClick: () => deleteConfirm.open({ code, name }) }, // prettier-ignore
+      ...getRowActions(lead)
     ]
   }
 
@@ -297,6 +327,28 @@ export default function LeadContent({ options }: LeadContentProps) {
   const deleteLeadAction = useAction(deleteLead)
   const restoreLeadAction = useAction(restoreLead)
 
+  const board = useKanbanLeads(
+    { globalFilter: params.globalFilter, columnFilters: params.columnFilters, isShowDeleted: params.isShowDeleted },
+    isKanban,
+    refreshKey
+  )
+
+  const canUpdateStage = !!ability?.can(PERMISSIONS_ALLOWED_ACTIONS.CREATE, PERMISSIONS_CODES.LEAD_STAGE_UPDATES)
+
+  //* both views reload after a change, the board only while it shows
+  const refetchView = () => {
+    refetch()
+    if (isKanban) board.refetch()
+  }
+
+  //* only convert to customer moves a lead into converted
+  const getDropBlockedLabel = (stage: KanbanStage) => (stage.code === LEAD_STAGE_CODES.CONVERTED ? 'Use Convert to Customer' : null)
+
+  const handleStageDropSuccess = () => {
+    if (dropTarget) board.moveCard(dropTarget.lead.code, dropTarget.toStageCode)
+    refetch()
+  }
+
   const handleExport = async () => {
     const visibleColumns = table.getVisibleLeafColumns().filter((column) => column.id !== 'actions' && column.columnDef.meta?.exportValue)
 
@@ -348,7 +400,7 @@ export default function LeadContent({ options }: LeadContentProps) {
         if (!response || !result) throw { message: labels.failed, unExpectedError: true }
 
         if (!result.error) {
-          refetch()
+          refetchView()
           return result.message
         }
 
@@ -370,9 +422,11 @@ export default function LeadContent({ options }: LeadContentProps) {
       <Header title='Leads' description='Track prospects before they become customers'>
         <div className='flex w-full flex-wrap items-center justify-center gap-2 lg:ml-auto lg:w-auto lg:justify-end'>
           {/* //* the paging rides in the header on a phone, its own row once space runs out */}
-          <div className='order-last flex w-full justify-center lg:hidden'>
-            <DataTablePagination table={table} isServerSide isCompact />
-          </div>
+          {!isKanban && (
+            <div className='order-last flex w-full justify-center lg:hidden'>
+              <DataTablePagination table={table} isServerSide isCompact />
+            </div>
+          )}
 
           <CanView subject={PERMISSIONS_CODES.LEADS} action={PERMISSIONS_ALLOWED_ACTIONS.CREATE}>
             <TooltipWrapper label='Add Lead'>
@@ -383,17 +437,29 @@ export default function LeadContent({ options }: LeadContentProps) {
           </CanView>
 
           <div className='flex shrink-0 items-center gap-2'>
-            <DataTableRefreshButton onRefresh={refreshTable} isLoading={dataTableLeadsSvr.isLoading} />
+            <DataTableViewModeToggle viewMode={viewMode} onViewModeChange={setViewMode} modes={['kanban', 'table']} />
 
-            <DataTableShowDeletedToggle isShowDeleted={isShowDeleted} onToggle={setIsShowDeleted} isLoading={dataTableLeadsSvr.isLoading} />
+            <DataTableRefreshButton onRefresh={refreshTable} isLoading={isKanban ? board.isLoading : dataTableLeadsSvr.isLoading} />
+
+            {/* //* only a user who can restore sees deleted leads, the server checks it too */}
+            <CanView subject={PERMISSIONS_CODES.LEADS} action={PERMISSIONS_ALLOWED_ACTIONS.RESTORE}>
+              <DataTableShowDeletedToggle
+                isShowDeleted={isShowDeleted}
+                onToggle={setIsShowDeleted}
+                isLoading={isKanban ? board.isLoading : dataTableLeadsSvr.isLoading}
+              />
+            </CanView>
 
             <CanView subject={PERMISSIONS_CODES.LEADS} action={PERMISSIONS_ALLOWED_ACTIONS.EXPORT}>
               <DataTableExportButton onExport={handleExport} isLoading={dataTableLeadsSvrExport.isExecuting} />
             </CanView>
 
-            <DataTableViewOptions table={table} isHideLabel align='end' />
-
-            <DataTableActionsOptions table={table} isHideLabel />
+            {!isKanban && (
+              <>
+                <DataTableViewOptions table={table} isHideLabel align='end' />
+                <DataTableActionsOptions table={table} isHideLabel />
+              </>
+            )}
           </div>
         </div>
       </Header>
@@ -412,15 +478,44 @@ export default function LeadContent({ options }: LeadContentProps) {
             </DataTableColumnFilterWrapper>
           </DataTableToolbar>
 
-          <DataTable
-            table={table}
-            isLoading={dataTableLeadsSvr.isLoading}
-            isServerSide
-            getRowClassName={getSoftDeletedRowClassName}
-            paginationClassName='max-lg:hidden'
-          />
+          {isKanban ? (
+            <div className='min-h-0 flex-1'>
+              <KanbanBoard
+                columns={board.columns}
+                isLoading={board.isLoading}
+                loadingStageCode={board.loadingStageCode}
+                emptyLabel='No leads'
+                onLoadMore={board.loadMore}
+                getHref={(lead) => `/leads/${lead.code}/view`}
+                canDrag={(lead) => canUpdateStage && !lead.convertedAt}
+                getDropBlockedLabel={getDropBlockedLabel}
+                onDrop={(lead, toStage) => setDropTarget({ lead, toStageCode: toStage.code })}
+                renderCard={(lead) => <LeadKanbanCard lead={lead} actions={getCardActions(lead)} />}
+              />
+            </div>
+          ) : (
+            <DataTable
+              table={table}
+              isLoading={dataTableLeadsSvr.isLoading}
+              isServerSide
+              getRowClassName={getSoftDeletedRowClassName}
+              paginationClassName='max-lg:hidden'
+            />
+          )}
         </DataTableContainer>
       </ContentWrapper>
+
+      {dropTarget && (
+        <LeadStageUpdateForm
+          isOpen={!!dropTarget}
+          lead={dropTarget.lead}
+          stageUpdate={null}
+          presetStageCode={dropTarget.toStageCode}
+          onClose={() => setDropTarget(null)}
+          onSuccess={handleStageDropSuccess}
+          onConflict={board.refetch}
+        />
+      )}
 
       {stageTarget && (
         <LeadStageUpdateForm
@@ -428,7 +523,8 @@ export default function LeadContent({ options }: LeadContentProps) {
           lead={stageTarget}
           stageUpdate={null}
           onClose={() => setStageTarget(null)}
-          onSuccess={refetch}
+          onSuccess={refetchView}
+          onConflict={refetchView}
         />
       )}
 
@@ -439,7 +535,7 @@ export default function LeadContent({ options }: LeadContentProps) {
           onClose={() => setConvertTarget(null)}
           onSuccess={() => {
             setConvertTarget(null)
-            refetch()
+            refetchView()
           }}
         />
       )}

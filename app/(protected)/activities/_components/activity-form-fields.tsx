@@ -14,7 +14,7 @@ import RichTextEditorField from '@/components/forms/rich-text-editor-field'
 import { FILE_ATTACHMENT_MODULES } from '@/constants/file-attachment'
 import { InputGroupButton } from '@/components/ui/input-group'
 import { Icons } from '@/components/icons'
-import { LeadPickerModal, OpportunityPickerModal } from '@/app/(protected)/sales-quotations/_components/picker-modals'
+import { LeadPickerModal, OpportunityPickerModal } from '@/components/picker-modals'
 import { type ActivityFormSetup } from '@/hooks/use-activity-form'
 import type { ActivityWithInclude } from '@/actions/activity'
 import type { OpportunityRow } from '@/actions/opportunity'
@@ -72,7 +72,9 @@ export default function ActivityFormFields({ setup, activity, isLoading }: Activ
               name='opportunityCode'
               label='Opportunity'
               placeholder='Click to pick an opportunity'
-              description={isOpportunityLocked ? 'An activity stays on the opportunity it was logged on' : 'Leave blank for a general activity'}
+              description={
+                isOpportunityLocked ? 'An activity stays on the opportunity it was logged on' : 'Leave blank for a general activity'
+              }
               isWithAddon
               extendedProps={{
                 inputGroupInputProps: {

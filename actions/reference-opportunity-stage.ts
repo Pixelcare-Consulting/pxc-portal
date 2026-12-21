@@ -11,6 +11,8 @@ import { action, authenticationMiddleware } from '@/lib/safe-action'
 import { Prisma } from '@/prisma/generated/client'
 import { FilterOption } from '@/types/data-table'
 import { refOpportunityStageFormSchema } from '@/schema/reference-opportunity-stage'
+import { PERMISSIONS_CODES } from '@/constants/permission'
+import { withShowDeletedAllowed } from '@/lib/authorization'
 
 export async function getRefOpportunityStages() {
   try {
@@ -105,7 +107,9 @@ export async function getDataTableRefOpportunityStagesSvr(params: DataTableParam
 export const getDataTableRefOpportunityStagesSvrClient = action
   .use(authenticationMiddleware)
   .inputSchema(dataTableParamsSchema)
-  .action(async ({ parsedInput }) => getDataTableRefOpportunityStagesSvr(parsedInput))
+  .action(async ({ ctx, parsedInput }) =>
+    getDataTableRefOpportunityStagesSvr(withShowDeletedAllowed(ctx.ability, PERMISSIONS_CODES.REFERENCES, parsedInput))
+  )
 
 export const upsertRefOpportunityStage = action
   .use(authenticationMiddleware)

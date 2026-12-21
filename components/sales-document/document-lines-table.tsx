@@ -8,16 +8,25 @@ import { DragDropProvider } from '@dnd-kit/react'
 import { isSortable, useSortable } from '@dnd-kit/react/sortable'
 import { toast } from 'sonner'
 
-import { getItemDefaultsClient } from '@/actions/sales-quotation'
-import { QuotationLineRow, QuotationRow, SalesQuotationForm } from '@/schema/sales-quotation'
+import { getItemDefaultsClient } from '@/actions/item'
 import { SapDocType, SapVatGroup } from '@/types/sap'
-import { formatAmount, getLineCurrency, newLineRow, newRowKey, newTextRow } from '@/lib/sales-quotation'
+import {
+  DocumentLineRow,
+  DocumentRow,
+  NEW_LINE_LINKS,
+  formatAmount,
+  getLineCurrency,
+  newLineRow,
+  newRowKey,
+  newTextRow
+} from '@/lib/sales-document'
 import { withCurrentOption } from '@/lib/form'
 import { logger } from '@/lib/logger'
 import { cn } from '@/lib/utils'
 import InputField from '@/components/forms/input-field'
 import TextareaField from '@/components/forms/textarea-field'
 import { ComboboxField } from '@/components/forms/combobox-field'
+import { TooltipWrapper } from '@/components/tooltip-wrapper'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { FieldError } from '@/components/ui/field'
@@ -32,23 +41,35 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { GLAccountPickerModal, ItemPickerModal } from './picker-modals'
+import { GLAccountPickerModal, ItemPickerModal } from '@/components/picker-modals'
 
-type QuotationLinesTableProps = {
+//* shared by sales quotations and sales orders, the fields of either form this table reads and writes
+export type SalesDocumentFormBase = {
+  DocType: SapDocType
+  CardCode: string
+  DocCurrency: string
+  DocDate: Date | null
+  DiscountPercent: number
+  rows: DocumentRow[]
+}
+
+type DocumentLinesTableProps = {
   docType: SapDocType
   cardCode: string
   docDate: Date | null
-  docCurrency: string //* the quotation's currency, a line without its own follows it
-  lineTotals: (number | null)[] //* by row index, in the quotation's currency, null when a rate is missing
+  docCurrency: string //* the document's currency, a line without its own follows it
+  lineTotals: (number | null)[] //* by row index, in the document's currency, null when a rate is missing
   vatGroups: SapVatGroup[]
   isLookupsLoading: boolean
+  baseDocNos?: Record<number, string> //* the no. of each base document by doc entry, for the From tag
+  isDeliveryLocked?: boolean //* sales orders only, locks delivered rows like sap
 }
 
 //* wait this long after the last quantity, customer or date change before asking sap again
 const REPRICE_DELAY = 400
 
 //* what a line was last priced for, a change means sap is asked again
-const toPriceKey = (row: QuotationLineRow, cardCode: string, day: string) => `${row.ItemCode}|${row.Quantity}|${cardCode}|${day}`
+const toPriceKey = (row: DocumentLineRow, cardCode: string, day: string) => `${row.ItemCode}|${row.Quantity}|${cardCode}|${day}`
 
 type FieldOption = { value: string; label: string; code: string; isActive?: boolean }
 
@@ -57,16 +78,18 @@ const LINES_PAGE_SIZES = [10, 20, 50]
 
 const NUMBER_INPUT = { type: 'number', step: '0.01', min: 0, className: 'text-right tabular-nums' }
 
-export default function QuotationLinesTable({
+export default function DocumentLinesTable({
   docType,
   cardCode,
   docDate,
   docCurrency,
   lineTotals,
   vatGroups,
-  isLookupsLoading
-}: QuotationLinesTableProps) {
-  const form = useFormContext<SalesQuotationForm>()
+  isLookupsLoading,
+  baseDocNos,
+  isDeliveryLocked = false
+}: DocumentLinesTableProps) {
+  const form = useFormContext<SalesDocumentFormBase>()
 
   const rows = useFieldArray({ control: form.control, name: 'rows', keyName: 'fieldId' })
   const watchedRows = useWatch({ control: form.control, name: 'rows' }) ?? []
@@ -105,7 +128,7 @@ export default function QuotationLinesTable({
   }, [vatGroups, savedRows])
 
   //* a saved line keeps its own inactive code, no other line can pick it
-  const getVatOptions = (row: QuotationRow | undefined) => {
+  const getVatOptions = (row: DocumentRow | undefined) => {
     const code = row?.kind === 'line' && row.LineNum !== null ? savedInactiveVat.get(row.LineNum) : undefined
     if (!code) return activeVatOptions
 
@@ -149,19 +172,28 @@ export default function QuotationLinesTable({
     if (source.initialIndex !== source.index) rows.move(pageStart + source.initialIndex, pageStart + source.index)
   }
 
-  const insertRow = (index: number, row: QuotationRow) => {
+  const insertRow = (index: number, row: DocumentRow) => {
     rows.insert(index, row)
     goToRow(index)
   }
 
-  const appendRow = (row: QuotationRow) => {
+  const appendRow = (row: DocumentRow) => {
     rows.append(row)
     goToRow(rows.fields.length)
   }
 
+  //* another item or account drops the line's base link, same as sap
+  const clearBase = (index: number) => {
+    form.setValue(`rows.${index}.BaseType`, null)
+    form.setValue(`rows.${index}.BaseEntry`, null)
+    form.setValue(`rows.${index}.BaseLine`, null)
+  }
+
   const handleSelectAccount = (account: { Code: string; Name: string }) => {
-    if (glPickerIndex !== null)
+    if (glPickerIndex !== null) {
+      if (form.getValues(`rows.${glPickerIndex}.AccountCode`) !== account.Code) clearBase(glPickerIndex)
       form.setValue(`rows.${glPickerIndex}.AccountCode`, account.Code, { shouldValidate: true, shouldDirty: true })
+    }
     setGlPickerIndex(null)
   }
 
@@ -170,7 +202,7 @@ export default function QuotationLinesTable({
   //* the price key each line was last priced with, keyed by row key so reordering keeps it
   const pricedFor = useRef(new Map<string, string>())
 
-  //* sap's price, its currency and discount, no currency means sap has no price so the line follows the quotation
+  //* sap's price, its currency and discount, no currency means sap has no price so the line follows the document
   const applyPrice = (index: number, price: { UnitPrice: number; Currency: string | null; DiscountPercent: number }) => {
     form.setValue(`rows.${index}.UnitPrice`, price.UnitPrice ?? 0, { shouldDirty: true })
     form.setValue(`rows.${index}.Currency`, price.Currency ?? '', { shouldDirty: true })
@@ -211,12 +243,12 @@ export default function QuotationLinesTable({
 
           //! the row may have moved, changed or been typed over while sap answered
           const index = (form.getValues('rows') ?? []).findIndex((row) => row.key === asked.key)
-          const current = index < 0 ? undefined : (form.getValues(`rows.${index}`) as QuotationLineRow)
+          const current = index < 0 ? undefined : (form.getValues(`rows.${index}`) as DocumentLineRow)
           if (!current || current.isPriceTyped || toPriceKey(current, cardCode, day) !== askedKey) return
 
           applyPrice(index, defaults)
         } catch (err: any) {
-          logger.error(err, '[QUOTATION_LINES_REPRICE_ERROR]:')
+          logger.error(err, '[DOCUMENT_LINES_REPRICE_ERROR]:')
         }
       })
     }, REPRICE_DELAY)
@@ -230,12 +262,13 @@ export default function QuotationLinesTable({
 
     if (index === null) return
 
+    if (form.getValues(`rows.${index}.ItemCode`) !== itemCode) clearBase(index)
     form.setValue(`rows.${index}.ItemCode`, itemCode, { shouldValidate: true, shouldDirty: true })
     form.setValue(`rows.${index}.ItemDescription`, itemName, { shouldDirty: true })
 
     //* a picked item is sap's price again, and marked as priced so the repricing below does not ask twice
     form.setValue(`rows.${index}.isPriceTyped`, false)
-    const asked = form.getValues(`rows.${index}`) as QuotationLineRow
+    const asked = form.getValues(`rows.${index}`) as DocumentLineRow
     const askedKey = toPriceKey(asked, cardCode, day)
     pricedFor.current.set(asked.key, askedKey)
 
@@ -250,7 +283,7 @@ export default function QuotationLinesTable({
 
       //! the row may have moved or changed while sap answered
       const currentIndex = (form.getValues('rows') ?? []).findIndex((row) => row.key === asked.key)
-      const current = currentIndex < 0 ? undefined : (form.getValues(`rows.${currentIndex}`) as QuotationLineRow)
+      const current = currentIndex < 0 ? undefined : (form.getValues(`rows.${currentIndex}`) as DocumentLineRow)
       if (!current || current.ItemCode !== itemCode) return
 
       form.setValue(`rows.${currentIndex}.ItemDescription`, defaults.ItemName, { shouldDirty: true })
@@ -260,7 +293,7 @@ export default function QuotationLinesTable({
         form.setValue(`rows.${currentIndex}.VatGroup`, defaults.SalesVATGroup, { shouldDirty: true })
       if (!current.isPriceTyped && toPriceKey(current, cardCode, day) === askedKey) applyPrice(currentIndex, defaults)
     } catch (err: any) {
-      logger.error(err, '[QUOTATION_LINES_SELECT_ITEM_ERROR]:')
+      logger.error(err, '[DOCUMENT_LINES_SELECT_ITEM_ERROR]:')
       toast.error('Could not load the item price and tax code from SAP.')
     }
   }
@@ -269,9 +302,9 @@ export default function QuotationLinesTable({
     const row = form.getValues(`rows.${index}`)
     if (row.kind !== 'line') return insertRow(index + 1, { ...row, key: newRowKey() })
 
-    //* the copy is a new line, so an inactive tax code is not copied
+    //* the copy is a new line with no base or delivery, so an inactive tax code is not copied either
     const isVatActive = activeVatOptions.some((option) => option.value === row.VatGroup)
-    insertRow(index + 1, { ...row, key: newRowKey(), LineNum: null, VatGroup: isVatActive ? row.VatGroup : '' })
+    insertRow(index + 1, { ...row, ...NEW_LINE_LINKS, key: newRowKey(), VatGroup: isVatActive ? row.VatGroup : '' })
   }
 
   const rowsError = form.formState.errors.rows?.message ?? form.formState.errors.rows?.root?.message
@@ -291,7 +324,7 @@ export default function QuotationLinesTable({
           <Button type='button' size='sm' onClick={() => appendRow(newLineRow())}>
             <Icons.plus /> Add Line
           </Button>
-          {/* //* sap only shows text lines on item quotations */}
+          {/* //* sap only shows text lines on item documents */}
           {!isService && (
             <Button type='button' variant='outline' size='sm' onClick={() => appendRow(newTextRow())}>
               <Icons.plus /> Add Text Line
@@ -324,181 +357,225 @@ export default function QuotationLinesTable({
 
             <DragDropProvider onDragEnd={handleDragEnd}>
               <TableBody>
-                {pageFields.map((field, localIndex) => (
-                  <SortableRow key={field.fieldId} id={field.fieldId} index={localIndex}>
-                    {(handleRef) => {
-                      const index = pageStart + localIndex
-                      const row = watchedRows[index] as QuotationRow | undefined
-                      const kind = row?.kind ?? field.kind
-                      const number = index + 1
+                {pageFields.map((field, localIndex) => {
+                  const index = pageStart + localIndex
+                  const row = watchedRows[index] as DocumentRow | undefined
+                  const line = row?.kind === 'line' ? row : undefined
 
-                      const menu = (
-                        <RowMenu
-                          canRemove={kind === 'text' || lineCount > 1}
-                          onInsertLine={() => insertRow(index + 1, newLineRow())}
-                          onInsertText={isService ? undefined : () => insertRow(index + 1, newTextRow())}
-                          onDuplicate={() => duplicateRow(index)}
-                          onRemove={() => rows.remove(index)}
-                        />
-                      )
+                  //* a delivered row is read only, a partly delivered one keeps its item and at least the delivered quantity
+                  const isClosedRow = isDeliveryLocked && !!line?.isClosed
+                  const deliveredQty = isDeliveryLocked ? (line?.DeliveredQuantity ?? 0) : 0
+                  const isPartlyDelivered = !isClosedRow && deliveredQty > 0
 
-                      const grip = (
-                        <TableCell className='w-8 px-1 align-top'>
-                          <Button
-                            ref={handleRef}
-                            type='button'
-                            variant='ghost'
-                            size='icon-sm'
-                            className='cursor-grab'
-                            aria-label='Drag to reorder'
-                          >
-                            <Icons.gripVertical className='text-muted-foreground size-4' />
-                          </Button>
-                        </TableCell>
-                      )
+                  //! sap rejects a new price, discount or tax code on a partly delivered item line (ODBC -1029)
+                  const isPriceLocked = isClosedRow || (isPartlyDelivered && !isService)
 
-                      const rowNumber = <TableCell className='text-muted-foreground w-8 pt-3 align-top text-xs'>{number}</TableCell>
+                  return (
+                    <SortableRow key={field.fieldId} id={field.fieldId} index={localIndex} isDisabled={isClosedRow}>
+                      {(handleRef) => {
+                        const kind = row?.kind ?? field.kind
+                        const number = index + 1
 
-                      if (kind === 'text') {
+                        const menu = (
+                          <RowMenu
+                            canRemove={(kind === 'text' || lineCount > 1) && !isClosedRow && !isPartlyDelivered}
+                            onInsertLine={() => insertRow(index + 1, newLineRow())}
+                            onInsertText={isService ? undefined : () => insertRow(index + 1, newTextRow())}
+                            onDuplicate={() => duplicateRow(index)}
+                            onRemove={() => rows.remove(index)}
+                          />
+                        )
+
+                        const grip = (
+                          <TableCell className='w-8 px-1 align-top'>
+                            <Button
+                              ref={handleRef}
+                              type='button'
+                              variant='ghost'
+                              size='icon-sm'
+                              className='cursor-grab'
+                              disabled={isClosedRow}
+                              aria-label='Drag to reorder'
+                            >
+                              <Icons.gripVertical className='text-muted-foreground size-4' />
+                            </Button>
+                          </TableCell>
+                        )
+
+                        const rowNumber = (
+                          <TableCell className='text-muted-foreground w-8 pt-3 align-top text-xs'>
+                            <div className='flex flex-col items-center gap-1'>
+                              {number}
+                              {(isClosedRow || isPartlyDelivered) && (
+                                <TooltipWrapper
+                                  label={isClosedRow ? 'Delivered, cannot be changed' : `Partly delivered, ${deliveredQty} delivered`}
+                                >
+                                  <Icons.lock className='size-3' />
+                                </TooltipWrapper>
+                              )}
+                            </div>
+                          </TableCell>
+                        )
+
+                        if (kind === 'text') {
+                          return (
+                            <>
+                              {grip}
+                              {rowNumber}
+                              <TableCell colSpan={spanCols} className='align-top'>
+                                <div className='flex items-start gap-2'>
+                                  <Badge variant='outline' className='mt-2 shrink-0'>
+                                    TEXT
+                                  </Badge>
+                                  <div className='flex-1'>
+                                    {/* //* grows with the text so a long note wraps instead of scrolling */}
+                                    <TextareaField
+                                      control={form.control}
+                                      name={`rows.${index}.LineText`}
+                                      placeholder='Free text'
+                                      isHideLabel
+                                      isAutoGrow
+                                      extendedProps={{ textareaProps: { rows: 1, className: 'min-h-9' } }}
+                                    />
+                                  </div>
+                                </div>
+                              </TableCell>
+                              <TableCell className='w-12 align-top'>{menu}</TableCell>
+                            </>
+                          )
+                        }
+
+                        const lineTotal = lineTotals[index] ?? null
+                        const lineCurrency = line ? getLineCurrency(line, docCurrency) : docCurrency
+                        const baseDocNo = line?.BaseEntry ? baseDocNos?.[line.BaseEntry] : undefined
+
                         return (
                           <>
                             {grip}
                             {rowNumber}
-                            <TableCell colSpan={spanCols} className='align-top'>
-                              <div className='flex items-start gap-2'>
-                                <Badge variant='outline' className='mt-2 shrink-0'>
-                                  TEXT
-                                </Badge>
-                                <div className='flex-1'>
-                                  {/* //* grows with the text so a long note wraps instead of scrolling */}
-                                  <TextareaField
-                                    control={form.control}
-                                    name={`rows.${index}.LineText`}
-                                    placeholder='Free text'
-                                    isHideLabel
-                                    isAutoGrow
-                                    extendedProps={{ textareaProps: { rows: 1, className: 'min-h-9' } }}
-                                  />
-                                </div>
+
+                            {!isService && (
+                              <TableCell className='align-top'>
+                                <PickerInput
+                                  name={`rows.${index}.ItemCode`}
+                                  placeholder='Click to pick an item'
+                                  isDisabled={isClosedRow || isPartlyDelivered}
+                                  onPick={() => setItemPickerIndex(index)}
+                                />
+                              </TableCell>
+                            )}
+
+                            <TableCell className='align-top'>
+                              <div className='flex flex-col gap-1'>
+                                <TextareaField
+                                  control={form.control}
+                                  name={`rows.${index}.ItemDescription`}
+                                  isHideLabel
+                                  isAutoGrow
+                                  extendedProps={{ textareaProps: { rows: 1, className: 'min-h-9', disabled: isClosedRow } }}
+                                />
+                                {baseDocNo && <span className='text-muted-foreground text-xs'>From {baseDocNo}</span>}
                               </div>
                             </TableCell>
+
+                            {isService && (
+                              <TableCell className='align-top'>
+                                <PickerInput
+                                  name={`rows.${index}.AccountCode`}
+                                  placeholder='Click to pick a G/L account'
+                                  isDisabled={isClosedRow || isPartlyDelivered}
+                                  onPick={() => setGlPickerIndex(index)}
+                                />
+                              </TableCell>
+                            )}
+
+                            {!isService && (
+                              <>
+                                <TableCell className='align-top'>
+                                  <InputField
+                                    control={form.control}
+                                    name={`rows.${index}.Quantity`}
+                                    isHideLabel
+                                    extendedProps={{ inputProps: { ...NUMBER_INPUT, min: deliveredQty, disabled: isClosedRow } }}
+                                  />
+                                </TableCell>
+                                <TableCell className='align-top'>
+                                  <InputField
+                                    control={form.control}
+                                    name={`rows.${index}.UnitPrice`}
+                                    isHideLabel
+                                    isWithAddon={!!lineCurrency}
+                                    extendedProps={{
+                                      inputProps: { ...NUMBER_INPUT, disabled: isPriceLocked, onInput: () => markPriceTyped(index) },
+                                      inputGroupInputProps: {
+                                        ...NUMBER_INPUT,
+                                        disabled: isPriceLocked,
+                                        onInput: () => markPriceTyped(index)
+                                      },
+                                      inputGroupAddonProps: { children: <span className='text-muted-foreground'>{lineCurrency}</span> }
+                                    }}
+                                  />
+                                </TableCell>
+                                <TableCell className='align-top'>
+                                  <InputField
+                                    control={form.control}
+                                    name={`rows.${index}.DiscountPercent`}
+                                    isHideLabel
+                                    extendedProps={{
+                                      inputProps: {
+                                        ...NUMBER_INPUT,
+                                        max: 100,
+                                        disabled: isPriceLocked,
+                                        onInput: () => markPriceTyped(index)
+                                      }
+                                    }}
+                                  />
+                                </TableCell>
+                              </>
+                            )}
+
+                            <TableCell className='align-top'>
+                              <ComboboxField
+                                control={form.control}
+                                type='Basic'
+                                key={`vat-${isLookupsLoading}`}
+                                name={`rows.${index}.VatGroup`}
+                                label='Tax Code'
+                                data={getVatOptions(row)}
+                                isLoading={isLookupsLoading}
+                                isHideLabel
+                                extendedProps={{ comboboxInputProps: { disabled: isPriceLocked } }}
+                              />
+                            </TableCell>
+
+                            <TableCell className='align-top'>
+                              {isService ? (
+                                <InputField
+                                  control={form.control}
+                                  name={`rows.${index}.LineTotal`}
+                                  isHideLabel
+                                  extendedProps={{ inputProps: { ...NUMBER_INPUT, disabled: isClosedRow } }}
+                                />
+                              ) : (
+                                //* in the document's currency, like sap's total (doc)
+                                <div
+                                  className={cn(
+                                    'bg-muted flex h-9 items-center justify-end rounded-md px-3 text-sm tabular-nums',
+                                    lineTotal === null && 'text-destructive text-xs'
+                                  )}
+                                >
+                                  {lineTotal === null ? 'No exchange rate' : formatAmount(lineTotal)}
+                                </div>
+                              )}
+                            </TableCell>
+
                             <TableCell className='w-12 align-top'>{menu}</TableCell>
                           </>
                         )
-                      }
-
-                      const lineTotal = lineTotals[index] ?? null
-                      const lineCurrency = row?.kind === 'line' ? getLineCurrency(row as QuotationLineRow, docCurrency) : docCurrency
-
-                      return (
-                        <>
-                          {grip}
-                          {rowNumber}
-
-                          {!isService && (
-                            <TableCell className='align-top'>
-                              <PickerInput
-                                name={`rows.${index}.ItemCode`}
-                                placeholder='Click to pick an item'
-                                onPick={() => setItemPickerIndex(index)}
-                              />
-                            </TableCell>
-                          )}
-
-                          <TableCell className='align-top'>
-                            <TextareaField
-                              control={form.control}
-                              name={`rows.${index}.ItemDescription`}
-                              isHideLabel
-                              isAutoGrow
-                              extendedProps={{ textareaProps: { rows: 1, className: 'min-h-9' } }}
-                            />
-                          </TableCell>
-
-                          {isService && (
-                            <TableCell className='align-top'>
-                              <PickerInput
-                                name={`rows.${index}.AccountCode`}
-                                placeholder='Click to pick a G/L account'
-                                onPick={() => setGlPickerIndex(index)}
-                              />
-                            </TableCell>
-                          )}
-
-                          {!isService && (
-                            <>
-                              <TableCell className='align-top'>
-                                <InputField
-                                  control={form.control}
-                                  name={`rows.${index}.Quantity`}
-                                  isHideLabel
-                                  extendedProps={{ inputProps: NUMBER_INPUT }}
-                                />
-                              </TableCell>
-                              <TableCell className='align-top'>
-                                <InputField
-                                  control={form.control}
-                                  name={`rows.${index}.UnitPrice`}
-                                  isHideLabel
-                                  isWithAddon={!!lineCurrency}
-                                  extendedProps={{
-                                    inputProps: { ...NUMBER_INPUT, onInput: () => markPriceTyped(index) },
-                                    inputGroupInputProps: { ...NUMBER_INPUT, onInput: () => markPriceTyped(index) },
-                                    inputGroupAddonProps: { children: <span className='text-muted-foreground'>{lineCurrency}</span> }
-                                  }}
-                                />
-                              </TableCell>
-                              <TableCell className='align-top'>
-                                <InputField
-                                  control={form.control}
-                                  name={`rows.${index}.DiscountPercent`}
-                                  isHideLabel
-                                  extendedProps={{ inputProps: { ...NUMBER_INPUT, max: 100, onInput: () => markPriceTyped(index) } }}
-                                />
-                              </TableCell>
-                            </>
-                          )}
-
-                          <TableCell className='align-top'>
-                            <ComboboxField
-                              control={form.control}
-                              type='Basic'
-                              key={`vat-${isLookupsLoading}`}
-                              name={`rows.${index}.VatGroup`}
-                              label='Tax Code'
-                              data={getVatOptions(watchedRows[index])}
-                              isLoading={isLookupsLoading}
-                              isHideLabel
-                            />
-                          </TableCell>
-
-                          <TableCell className='align-top'>
-                            {isService ? (
-                              <InputField
-                                control={form.control}
-                                name={`rows.${index}.LineTotal`}
-                                isHideLabel
-                                extendedProps={{ inputProps: NUMBER_INPUT }}
-                              />
-                            ) : (
-                              //* in the quotation's currency, like sap's total (doc)
-                              <div
-                                className={cn(
-                                  'bg-muted flex h-9 items-center justify-end rounded-md px-3 text-sm tabular-nums',
-                                  lineTotal === null && 'text-destructive text-xs'
-                                )}
-                              >
-                                {lineTotal === null ? 'No exchange rate' : formatAmount(lineTotal)}
-                              </div>
-                            )}
-                          </TableCell>
-
-                          <TableCell className='w-12 align-top'>{menu}</TableCell>
-                        </>
-                      )
-                    }}
-                  </SortableRow>
-                ))}
+                      }}
+                    </SortableRow>
+                  )
+                })}
               </TableBody>
             </DragDropProvider>
           </Table>
@@ -581,11 +658,16 @@ export default function QuotationLinesTable({
   )
 }
 
-type PickerInputProps = { name: `rows.${number}.ItemCode` | `rows.${number}.AccountCode`; placeholder: string; onPick: () => void }
+type PickerInputProps = {
+  name: `rows.${number}.ItemCode` | `rows.${number}.AccountCode`
+  placeholder: string
+  isDisabled?: boolean
+  onPick: () => void
+}
 
 //* a read only code, clicking it opens its picker
-function PickerInput({ name, placeholder, onPick }: PickerInputProps) {
-  const form = useFormContext<SalesQuotationForm>()
+function PickerInput({ name, placeholder, isDisabled, onPick }: PickerInputProps) {
+  const form = useFormContext<SalesDocumentFormBase>()
 
   return (
     <InputField
@@ -593,7 +675,7 @@ function PickerInput({ name, placeholder, onPick }: PickerInputProps) {
       name={name}
       placeholder={placeholder}
       isHideLabel
-      extendedProps={{ inputProps: { readOnly: true, onClick: onPick, className: 'cursor-pointer' } }}
+      extendedProps={{ inputProps: { readOnly: true, disabled: isDisabled, onClick: onPick, className: 'cursor-pointer' } }}
     />
   )
 }
@@ -601,12 +683,13 @@ function PickerInput({ name, placeholder, onPick }: PickerInputProps) {
 type SortableRowProps = {
   id: string
   index: number
+  isDisabled?: boolean
   children: (handleRef: (element: Element | null) => void) => React.ReactNode
 }
 
 //* only the grip starts a drag, so the inputs stay clickable
-function SortableRow({ id, index, children }: SortableRowProps) {
-  const { ref, handleRef, isDragging } = useSortable({ id, index })
+function SortableRow({ id, index, isDisabled, children }: SortableRowProps) {
+  const { ref, handleRef, isDragging } = useSortable({ id, index, disabled: isDisabled })
 
   return (
     <TableRow ref={ref} className={cn(isDragging && 'bg-muted/60 opacity-80')}>

@@ -75,7 +75,9 @@ export function toBusinessPartnerBody(form: BusinessPartnerForm): SapBusinessPar
       Country: toNullable(address.Country),
       State: toNullable(address.State)
     })),
+    //! send InternalCode on existing rows, without it sap replaces them and refuses one a document uses
     ContactEmployees: form.ContactEmployees.map((contact) => ({
+      ...(contact.InternalCode != null && { InternalCode: contact.InternalCode }),
       Name: contact.Name,
       Title: toNullable(contact.Title),
       Position: toNullable(contact.Position),
@@ -121,6 +123,7 @@ export function toBusinessPartnerFormValues(bp: SapBusinessPartner): BusinessPar
       State: address.State ?? ''
     })),
     ContactEmployees: (bp.ContactEmployees ?? []).map((contact) => ({
+      InternalCode: contact.InternalCode ?? null,
       Name: contact.Name,
       Title: contact.Title ?? '',
       Position: contact.Position ?? '',

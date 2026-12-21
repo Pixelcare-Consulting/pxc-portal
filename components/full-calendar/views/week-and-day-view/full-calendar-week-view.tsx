@@ -11,7 +11,7 @@ import { WEEK_STARTS_ON } from '@/constants/full-calendar'
 import { useScrollPosition } from '@/hooks/full-calendar/use-scroll-position'
 import { getDayEventLayouts } from '@/lib/full-calendar'
 import { cn } from '@/lib/utils'
-import { HOUR_HEIGHT_PX } from '@/constants/full-calendar'
+import { HOUR_HEIGHT_PX, MAX_WEEK_VIEW_LANES } from '@/constants/full-calendar'
 import { DroppableArea } from '../../dnd/droppable-area'
 import { useFullCalendar } from '@/hooks/full-calendar/use-full-calendar'
 
@@ -111,7 +111,7 @@ export function FullCalendarWeekView({ singleDayEvents, multiDayEvents }: FullCa
                   const dayEvents = singleDayEvents.filter(
                     (event) => isSameDay(parseISO(event.startDate), day) || isSameDay(parseISO(event.endDate), day)
                   )
-                  const layouts = getDayEventLayouts(dayEvents)
+                  const dayLayout = getDayEventLayouts(dayEvents, MAX_WEEK_VIEW_LANES)
 
                   return (
                     <motion.div
@@ -154,7 +154,7 @@ export function FullCalendarWeekView({ singleDayEvents, multiDayEvents }: FullCa
                         </motion.div>
                       ))}
 
-                      <FullCalendarRenderGroupedEvents layouts={layouts} day={day} />
+                      <FullCalendarRenderGroupedEvents {...dayLayout} day={day} />
                     </motion.div>
                   )
                 })}

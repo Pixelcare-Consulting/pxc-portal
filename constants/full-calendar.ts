@@ -38,14 +38,14 @@ export const CALENDAR_SEARCH_PARAMS = {
 //* how the selected date is written to the url
 export const CALENDAR_URL_DATE_FORMAT = 'MM-dd-yyyy'
 
-//! past this many at once, equal columns get too thin to read, so they cascade instead
-export const MAX_SIDE_BY_SIDE_EVENTS = 3
+//! past this many lanes the last one becomes a +n chip, a week day column is too narrow for more
+export const MAX_WEEK_VIEW_LANES = 3
 
-//* how far each cascaded event sits from the one behind it, as a share of the column
-export const CASCADE_OFFSET_PERCENT = 14
+//* the day view has the whole width, so it fits more before the chip
+export const MAX_DAY_VIEW_LANES = 5
 
-//* the cascaded event keeps at least this much width, so its title still has room
-export const CASCADE_MIN_WIDTH_PERCENT = 45
+//! a task starts and ends at its due time, so lanes treat every event as at least this long
+export const MIN_LAYOUT_DURATION_MINUTES = 30
 
 //! every element that stands for one day carries this, an edge resize hit tests the pointer against it
 export const CALENDAR_DATE_ATTRIBUTE = 'data-calendar-date'

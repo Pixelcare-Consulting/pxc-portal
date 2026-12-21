@@ -156,7 +156,7 @@ export function ResizableEvent({ event, children, className }: ResizableEventPro
   useDragAutoScroll(isResizing, handleAutoScroll)
 
   //! a deleted or locked event is read only, no resize handler means nothing can be saved
-  const isResizable = !event.isDeleted && !event.isLocked && !!onEventResize
+  const isResizable = !event.isDeleted && !event.isLocked && !event.isCancelled && !!onEventResize
 
   return (
     <motion.div

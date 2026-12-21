@@ -14,6 +14,10 @@ import { sapFetch } from '@/lib/sap/service-layer'
 import { createBusinessPartnerInSap } from '@/lib/sap/business-partner'
 import { toSapFailure } from '@/lib/sap/utils'
 import { toConvertLeadBody } from '@/lib/lead'
+import { KanbanBoardParams, kanbanBoardParamsSchema, KanbanColumnParams, kanbanColumnParamsSchema } from '@/schema/kanban'
+import { getKanbanCursorWhere, KANBAN_ORDER_BY, KANBAN_TAKE, toKanbanPage, toKanbanStages } from '@/lib/kanban-server'
+import { KanbanColumn, KanbanPage } from '@/types/kanban'
+import { withShowDeletedAllowed } from '@/lib/authorization'
 
 const USER_SUMMARY_SELECT = { code: true, name: true, isActive: true, deletedAt: true } satisfies Prisma.UserSelect
 
@@ -65,8 +69,9 @@ export async function getLeadByCode(dbCode: string | null, code?: number | null)
   }
 }
 
-export async function getDataTableLeadsSvr(dbCode: string, params: DataTableParams, baseWhere: Prisma.LeadWhereInput = {}) {
-  const { perPage, offset, globalFilter, sorting, columnFilters, isExport, isShowDeleted } = getDataTableParams(params)
+//* the table and the board filter the same way
+function buildLeadsWhere(dbCode: string, params: KanbanBoardParams, baseWhere: Prisma.LeadWhereInput = {}) {
+  const { globalFilter, columnFilters = [], isShowDeleted } = params
 
   const modelName: keyof PModels = 'Lead'
 
@@ -107,6 +112,16 @@ export async function getDataTableLeadsSvr(dbCode: string, params: DataTablePara
     where.AND = [...(currentFilters ?? []), ...filters]
   }
 
+  return where
+}
+
+export async function getDataTableLeadsSvr(dbCode: string, params: DataTableParams, baseWhere: Prisma.LeadWhereInput = {}) {
+  const { perPage, offset, globalFilter, sorting, columnFilters, isExport, isShowDeleted } = getDataTableParams(params)
+
+  const modelName: keyof PModels = 'Lead'
+
+  const where = buildLeadsWhere(dbCode, { globalFilter, columnFilters, isShowDeleted }, baseWhere)
+
   //* initialize order input
   const orderBy: Prisma.LeadOrderByWithRelationInput[] = buildOrderBy<typeof modelName>(sorting, {
     relationFields: [
@@ -135,7 +150,9 @@ export const getDataTableLeadsSvrClient = action
   .use(authenticationMiddleware)
   .use(tenantMiddleware)
   .inputSchema(dataTableParamsSchema)
-  .action(async ({ ctx, parsedInput }) => getDataTableLeadsSvr(ctx.dbCode, parsedInput))
+  .action(async ({ ctx, parsedInput }) =>
+    getDataTableLeadsSvr(ctx.dbCode, withShowDeletedAllowed(ctx.ability, PERMISSIONS_CODES.LEADS, parsedInput))
+  )
 
 //* live leads that are not customers yet, for pickers
 export const getDataTableLeadPickerSvrClient = action
@@ -145,6 +162,76 @@ export const getDataTableLeadPickerSvrClient = action
   .action(async ({ ctx, parsedInput }) =>
     getDataTableLeadsSvr(ctx.dbCode, { ...parsedInput, isShowDeleted: false }, { convertedAt: null })
   )
+
+//* every stage column with its first page and its total
+export async function getKanbanLeadsSvr(dbCode: string, params: KanbanBoardParams): Promise<KanbanColumn<LeadWithInclude>[]> {
+  const where = buildLeadsWhere(dbCode, params)
+
+  try {
+    const groups = await db.lead.groupBy({ by: ['stageCode'], where, _count: { _all: true } })
+    const totals = new Map(groups.map((group) => [group.stageCode, group._count._all]))
+
+    const stageRows = await db.refLeadStage.findMany({
+      where: { OR: [{ deletedAt: null, isActive: true }, { code: { in: [...totals.keys()] } }] },
+      orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }]
+    })
+
+    const stages = toKanbanStages(stageRows, totals, params)
+
+    const pages = await db.$transaction(
+      stages.map((stage) =>
+        db.lead.findMany({
+          where: { AND: [where, { stageCode: stage.code }] },
+          orderBy: KANBAN_ORDER_BY,
+          take: KANBAN_TAKE,
+          include: COMMON_LEAD_INCLUDE
+        })
+      )
+    )
+
+    return stages.map((stage, index) => ({ stage, total: totals.get(stage.code) ?? 0, ...toKanbanPage(pages[index]) }))
+  } catch (err: any) {
+    logger.error(err, '[GET_KANBAN_LEADS_ERROR]:')
+    return []
+  }
+}
+
+//* the next page of one stage column
+export async function getKanbanLeadColumnSvr(dbCode: string, params: KanbanColumnParams): Promise<KanbanPage<LeadWithInclude>> {
+  const where = buildLeadsWhere(dbCode, params)
+
+  try {
+    const rows = await db.lead.findMany({
+      where: { AND: [where, { stageCode: params.stageCode }, getKanbanCursorWhere(params.cursor)] },
+      orderBy: KANBAN_ORDER_BY,
+      take: KANBAN_TAKE,
+      include: COMMON_LEAD_INCLUDE
+    })
+
+    return toKanbanPage(rows)
+  } catch (err: any) {
+    logger.error(err, '[GET_KANBAN_LEAD_COLUMN_ERROR]:')
+    return { items: [], nextCursor: null }
+  }
+}
+
+export const getKanbanLeadsSvrClient = action
+  .use(authenticationMiddleware)
+  .use(tenantMiddleware)
+  .inputSchema(kanbanBoardParamsSchema)
+  .action(async ({ ctx, parsedInput }) => {
+    if (!ctx.ability?.can(PERMISSIONS_ALLOWED_ACTIONS.VIEW, PERMISSIONS_CODES.LEADS)) return []
+    return getKanbanLeadsSvr(ctx.dbCode, withShowDeletedAllowed(ctx.ability, PERMISSIONS_CODES.LEADS, parsedInput))
+  })
+
+export const getKanbanLeadColumnSvrClient = action
+  .use(authenticationMiddleware)
+  .use(tenantMiddleware)
+  .inputSchema(kanbanColumnParamsSchema)
+  .action(async ({ ctx, parsedInput }) => {
+    if (!ctx.ability?.can(PERMISSIONS_ALLOWED_ACTIONS.VIEW, PERMISSIONS_CODES.LEADS)) return { items: [], nextCursor: null }
+    return getKanbanLeadColumnSvr(ctx.dbCode, withShowDeletedAllowed(ctx.ability, PERMISSIONS_CODES.LEADS, parsedInput))
+  })
 
 export const upsertLead = action
   .use(authenticationMiddleware)
@@ -360,6 +447,7 @@ export const convertLead = action
               convertedAt: new Date(),
               convertedBy: userCode,
               stageCode: LEAD_STAGE_CODES.CONVERTED,
+              stageChangedAt: new Date(),
               updatedBy: userCode
             }
           })

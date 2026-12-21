@@ -25,7 +25,6 @@ export function FullCalendarEventBlock({ event, className }: FullCalendarEventBl
 
   const shortBlockClass = durationInMinutes < 35 && 'justify-center py-0'
 
-  //! blocks cascade over each other once a day gets busy, so each needs its own edge
   //* the shadow is what the eye catches, a soft fill is too pale for a border on its own
   const shadowClass = 'shadow-sm hover:shadow-md'
 
@@ -40,7 +39,7 @@ export function FullCalendarEventBlock({ event, className }: FullCalendarEventBl
           className
         )
       : //* border-card punches the seam through to the surface, so two blocks never share an edge
-        getEventBlockClassName(event.color, cn('border-card h-full select-none', shadowClass, shortBlockClass, className), event.isDeleted)
+        getEventBlockClassName(event.color, cn('border-card h-full select-none', shadowClass, shortBlockClass, className), event.isDeleted, event.isCancelled) // prettier-ignore
 
   return (
     <ResizableEvent event={event}>

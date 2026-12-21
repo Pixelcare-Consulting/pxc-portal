@@ -182,6 +182,7 @@ export const upsertOpportunityStageUpdate = action
           where: { code: opportunity.code, stageCode: opportunity.stageCode },
           data: {
             stageCode: newStageCode,
+            stageChangedAt: new Date(),
             ...(isClosing && !opportunity.actualCloseDate && { actualCloseDate: new Date() }),
             updatedBy: userCode
           }

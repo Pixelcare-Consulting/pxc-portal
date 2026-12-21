@@ -168,25 +168,32 @@ No route-guard step is needed: [proxy.ts](proxy.ts) fails closed, so any path th
 - Passwords go through better-auth's `hashPassword` from `better-auth/crypto`, stored on the `Account` row with `providerId: 'credential'`, never on `User`.
 - Data freshness relies on `router.refresh()` after mutations; there is no `revalidatePath`/`revalidateTag` in use, so don't mix in a second cache strategy without a reason.
 - `logger` is pino and is imported in both server and client files here; keep messages tagged `'[CONTEXT_ERROR]:'`.
+- `bp.update` replaces a business partner's addresses and contacts. Each existing contact must carry its `InternalCode`, or SAP tries to remove it and refuses one a document uses.
 - `app/examples/` is knowingly stale. Skip it in refactors and lint sweeps, it is maintained separately.
 
 ## Shared helpers worth knowing before writing your own
 
 - `withCurrentOption` ([lib/form.ts](lib/form.ts)) keeps a record's own deleted/inactive related row selectable in a picker, labelled `(Deleted)`/`(Inactive)`. Any select fed by a "live rows only" query needs it, or editing an old record silently blanks the field.
+- `withShowDeletedAllowed` ([lib/authorization.ts](lib/authorization.ts)) turns off a list read's `isShowDeleted` unless the user has `restore` on the subject. Wrap the params with it in every `getDataTable<Entity>SvrClient`, because hiding the Show deleted button doesn't stop a hand-made request.
 - `buildPermissionTree` ([lib/permissions.ts](lib/permissions.ts)) turns a flat `Permission[]` into a nested tree.
 - `findMenuItemByUrl` ([lib/config.ts](lib/config.ts)) resolves the current path to its `MenuItem`, prefix-matching without letting `/users` claim `/usersettings`.
 - `handleTabChange` ([lib/event-handler.ts](lib/event-handler.ts)) holds tab state in the `?tab=` search param.
 - `useConfirmAction` ([hooks/use-confirm-action.ts](hooks/use-confirm-action.ts)) is the confirm-modal-then-mutate flow used by delete/restore buttons.
 - `add`, `subtract`, `multiply`, `divide`, `round` ([lib/math.ts](lib/math.ts)) do money math on mathjs BigNumbers, since plain floats drift. Use them for any amount, not `+` and `*`.
 
-## Sales quotations
+## Sales quotations and sales orders
 
-The module has no Prisma model. Every read and write goes to the SAP Service Layer on the session's `dbCode`, the same as Business Partners.
+Neither module has a Prisma model. Every read and write goes to the SAP Service Layer on the session's `dbCode`, the same as Business Partners. Quotations are SAP `Quotations` (object `23`), orders are `Orders` (object `17`). Each module keeps its own actions, schema, hooks and form. Only the document parts below are shared, so a change to one module never needs the other.
 
-- **Pickers.** The business partner (customers and SAP leads), item and G/L account pickers all live in [picker-modals.tsx](<app/(protected)/sales-quotations/_components/picker-modals.tsx>) and share one `PickerTable`. Add a new picker there.
+- **Shared code.** [lib/sales-document.ts](lib/sales-document.ts) holds the row types, totals, line mapping and doc no. search. [constants/sales-document.ts](constants/sales-document.ts) holds the status, currency and type options. [components/sales-document/](components/sales-document/) holds the lines table, totals, summary and status badges.
+- **Where the SAP reads live.** BP defaults, the sales BP picker and `checkBpActive` are in [actions/business-partner.ts](actions/business-partner.ts). The item picker and item defaults are in [actions/item.ts](actions/item.ts). Lookups, the G/L picker, exchange rates, series and owners stay in [actions/sales-quotation.ts](actions/sales-quotation.ts), and the order actions call them.
+- **Pickers.** Every picker modal lives in [components/picker-modals.tsx](components/picker-modals.tsx) and shares one `PickerTable`, including the lead, opportunity and BP pickers that activities and calendar use. Add a new picker there. Their server tables load through `useServerTable` in [hooks/use-server-table.ts](hooks/use-server-table.ts).
 - **G/L account.** A Service line picks its account from a modal backed by `getDataTableGLAccountsSvr`, not a search combobox. A chart of accounts can be too large to list in a dropdown.
-- **Saving lines.** `quotations.update` sends `B1S-ReplaceCollectionsOnPatch: true`, so SAP drops any line the PATCH leaves out. Always send the full set of lines and text rows, or SAP deletes the missing ones.
-- **Totals.** [lib/sales-quotation.ts](lib/sales-quotation.ts) works out the live totals with [lib/math.ts](lib/math.ts). The form's figures are a preview, and the view page shows SAP's numbers.
+- **Saving lines.** `quotations.update` and `orders.update` send `B1S-ReplaceCollectionsOnPatch: true`, so SAP drops any line the PATCH leaves out. Always send the full set of lines and text rows, or SAP deletes the missing ones.
+- **Totals.** [lib/sales-document.ts](lib/sales-document.ts) works out the live totals with [lib/math.ts](lib/math.ts). The form's figures are a preview, and the view page shows SAP's numbers.
+- **Copy to Sales Order.** The quotation list's copy button opens `/sales-orders/add?quotation=<DocEntry>`, shown only for an open quotation and a user with `p-sales-orders` create. The form starts with the quotation's open lines at their remaining quantity, each linked by `BaseType`, `BaseEntry` and `BaseLine`. The BP and type are locked. `toSapLine` sends the link only on a new line, and the upsert returns 409 when the quotation closed or changed in the meantime.
+- **Order line rules.** These match the SAP client. A closed line is fully locked. A partly delivered line keeps its item, price, discount and tax code and can't be removed, and its quantity can't drop below what was delivered. SAP rejects a new price, discount or tax code there with ODBC -1029. `checkOrderLineRules` in [lib/sales-order.ts](lib/sales-order.ts) checks the same rules on the server.
+- **Order fields.** The Delivery Date is required and starts empty. Ship-to defaults to the BP's `ShipToDefault`. The order module has no Report tab.
 
 ## Leads and opportunities
 
@@ -199,6 +206,7 @@ Both live in Postgres, scoped per company by `dbCode`. A lead also has a name-on
 - **Opportunity link.** An opportunity links either an unconverted portal lead or a SAP customer or supplier, picked with the `linkType` toggle. A BP link is checked against SAP and saves SAP's `CardName`.
 - **Stages.** The stage field is always disabled on both forms. Stages change only through a stage update (`LeadStageUpdate`, `OpportunityStageUpdate`), each with its own permission. The update is guarded on the stage it read, so a second tab gets a 409. An opportunity's status comes from its stage, and a closing stage fills a blank actual close date.
 - **Opportunity value.** `value` is a Prisma Decimal, so it crosses to the client as a string through `toOpportunityRow`.
+- **Kanban.** Both list pages open on the kanban board, one column per stage, and `?view=table` switches to the table. Dropping a card opens the stage update form with the new stage locked. Cards sort by `stageChangedAt`, then `id`, newest first. Only a stage update or a convert sets `stageChangedAt`, so an ordinary edit leaves a card where it is. [lib/kanban-server.ts](lib/kanban-server.ts) holds the order and the Show more cursor.
 
 ## Activities
 
@@ -212,7 +220,8 @@ An activity is a task or an event, either on an opportunity or general with no o
 - **Its event.** Each `Activity` owns one `CalendarEvent`. The upsert copies the title and description to it, and delete and restore move both rows together. A task's due date is the event's start and end, with the system event type `TASK` (`CALENDAR_EVENT_TYPE_CODES`), which the form never lists.
 - **Who sees what.** The super user sees every activity in the current company. Everyone else sees tasks assigned to them, plus events they take part in or created. `getActivityVisibilityWhere` in [lib/activity.ts](lib/activity.ts) builds the filter, and every read and mutation applies it, so a code from someone else's activity reads as missing.
 - **Assignee.** A new task starts assigned to the sender, except for the super user, who picks one. Without the `assign` action, the server sets a new task's assignee to the sender and keeps the stored one on edit, whatever the request says.
-- **Status.** Mark as done, Reopen and Cancel task each need their own action, `complete`, `reopen` or `cancel` (`TASK_STATUS_ACTIONS`). The user must also be the assignee or have `assign`. The upsert never changes a status, so these three are the only way to change it.
+- **Status.** Mark as done needs `complete`, and the user must be the assignee or have `assign`. Cancel and Reopen need only `cancel` or `reopen`, and work on tasks and events. The upsert never changes a status, so these are the only way to change it.
+- **Cancel.** Cancel asks for a reason. The reason, who and when live only on the activity's `CalendarEvent` (`isCancelled`, `cancelReason`), and the activity gets status `CANCELLED` in the same transaction. Reopen clears them and sets `OPEN`. An event has a status too, only `OPEN` or `CANCELLED`, so overdue checks must test `type === 'TASK'` first. A cancelled activity can't be edited until it is reopened, and the upsert returns 409.
 - **Other actions.** Show deleted needs `restore` and export needs `export`. The server drops the flag or returns no rows without them, so hiding the button is not the only check. A body upload accepts `create` or `edit`.
 - **Overdue.** An open task past its due time, and an all-day task once its day ends. Nothing stores it, so `splitOverdueFilter` in [lib/activity.ts](lib/activity.ts) turns the Yes or No filter into a date check, and the column can't sort. A new task is due tomorrow at 5 PM, so it never starts overdue.
 - **Reading pane.** A search, filter or Show deleted change clears `?activity=`. The first load keeps it, so a shared link still opens the activity.
@@ -228,6 +237,7 @@ An activity is a task or an event, either on an opportunity or general with no o
 - **Who sees what.** The super user sees every event in the company. Everyone else sees standalone events they created or take part in, plus activity events that `getActivityVisibilityWhere` lets them see. `getCalendarEventVisibilityWhere` in [lib/calendar-event.ts](lib/calendar-event.ts) builds the filter. It goes in `where.AND`, because the global search sets its own `OR` and would replace it.
 - **Type.** An event takes its color from its type, and the type form offers solid colors only, since a soft fill is too pale for a dot. The form never lists the `TASK` type, and the upsert rejects it, but the legend and type filter show it so tasks can be filtered.
 - **Drag and resize.** Both open a confirm before saving. The upsert replaces every field, so the move re-sends the row's participants, lead, link and notes.
+- **Cancel.** `p-calendar` `cancel` and `reopen` cover standalone events only. An activity's event cancels and reopens with its activity, so both return 403 for one. A cancelled event shows faded and struck through, and can't be edited, moved or resized until reopened. The upsert returns 409. Show cancelled is on by default and filters on the server.
 - **Notes.** Only a standalone event has notes, plain text in `CalendarEvent.notes`. An activity keeps its notes in its rich text body.
 - **All day.** Same as Activities. The browser runs `normalizeAllDayRange` before every save.
 - **Permissions.** Show deleted needs `restore` on the server too. Export needs `export` but is only hidden in the UI, since it writes the rows already loaded. The details box's Open activity link needs `p-activities` view.

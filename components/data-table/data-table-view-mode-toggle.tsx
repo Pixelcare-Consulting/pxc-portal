@@ -1,7 +1,7 @@
 'use client'
 
 import { Button } from '../ui/button'
-import { Icons } from '../icons'
+import { Icon, Icons } from '../icons'
 import { TooltipWrapper } from '../tooltip-wrapper'
 import { cn } from '@/lib/utils'
 import { DataTableViewMode } from '@/types/data-table'
@@ -10,14 +10,23 @@ type DataTableViewModeToggleProps = {
   viewMode: DataTableViewMode
   onViewModeChange: (viewMode: DataTableViewMode) => void
   isLoading?: boolean
+  modes?: DataTableViewMode[]
 }
 
+const VIEW_MODES = {
+  table: { label: 'Table View', icon: Icons.table },
+  card: { label: 'Card View', icon: Icons.layoutGrid },
+  kanban: { label: 'Kanban View', icon: Icons.kanban }
+} satisfies Record<DataTableViewMode, { label: string; icon: Icon }>
+
 //* switches how the rows are drawn, the table state behind them is the same either way
-export default function DataTableViewModeToggle({ viewMode, onViewModeChange, isLoading }: DataTableViewModeToggleProps) {
-  const modes = [
-    { mode: 'table' as const, label: 'Table View', icon: Icons.table },
-    { mode: 'card' as const, label: 'Card View', icon: Icons.layoutGrid }
-  ]
+export default function DataTableViewModeToggle({
+  viewMode,
+  onViewModeChange,
+  isLoading,
+  modes: modeKeys = ['table', 'kanban']
+}: DataTableViewModeToggleProps) {
+  const modes = modeKeys.map((mode) => ({ mode, ...VIEW_MODES[mode] }))
 
   return (
     <div className='bg-muted flex items-center gap-0.5 rounded-md p-0.5'>

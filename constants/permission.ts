@@ -23,6 +23,7 @@ export const PERMISSIONS_CODES = {
   BUSINESS_PARTNERS: 'p-business-partners',
   ITEMS: 'p-items',
   SALES_QUOTATIONS: 'p-sales-quotations',
+  SALES_ORDERS: 'p-sales-orders',
   LEADS: 'p-leads',
   OPPORTUNITIES: 'p-opportunities',
   LEAD_STAGE_UPDATES: 'p-lead-stage-updates',
@@ -108,6 +109,15 @@ export const DEFAULT_PERMISSIONS: PermissionCreateManyInput[] = [
     allowedActions: ['view', 'create', 'edit', 'export']
   },
   {
+    code: PERMISSIONS_CODES['SALES_ORDERS'],
+    name: 'Sales Orders',
+    description: 'SAP Sales Orders Module',
+    isParent: false,
+    parentCode: null,
+    isSystem: true,
+    allowedActions: ['view', 'create', 'edit', 'export']
+  },
+  {
     code: PERMISSIONS_CODES['LEADS'],
     name: 'Leads',
     description: 'Leads Module',
@@ -159,7 +169,7 @@ export const DEFAULT_PERMISSIONS: PermissionCreateManyInput[] = [
     isParent: false,
     parentCode: null,
     isSystem: true,
-    allowedActions: ['view', 'create', 'edit', 'delete', 'restore', 'export']
+    allowedActions: ['view', 'create', 'edit', 'delete', 'restore', 'export', 'cancel', 'reopen']
   },
   {
     code: PERMISSIONS_CODES['REPORTS'],

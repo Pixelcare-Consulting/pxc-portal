@@ -13,6 +13,8 @@ import { PModels } from '@/types/prisma'
 import { REF_COMMON_MAPPING, REF_COMMON_MODULE, REF_DEFAULT_COMMON_MODEL, REF_UNCOMMON_MAPPING } from '@/constants/references'
 import db from '@/lib/db'
 import { FilterOption } from '@/types/data-table'
+import { PERMISSIONS_CODES } from '@/constants/permission'
+import { withShowDeletedAllowed } from '@/lib/authorization'
 
 export async function getRefCommons(key: RefCommonKey) {
   try {
@@ -148,7 +150,9 @@ export async function getDataTableRefCommonsSvr(key: RefCommonKey, params: DataT
 export const getDataTableRefCommonsSvrClient = action
   .use(authenticationMiddleware)
   .inputSchema(dataTableParamsSchema.extend(refParamsSchema.shape))
-  .action(async ({ parsedInput: { key, ...params } }) => getDataTableRefCommonsSvr(key, params))
+  .action(async ({ ctx, parsedInput: { key, ...params } }) =>
+    getDataTableRefCommonsSvr(key, withShowDeletedAllowed(ctx.ability, PERMISSIONS_CODES.REFERENCES, params))
+  )
 
 export const upsertRefCommon = action
   .use(authenticationMiddleware)

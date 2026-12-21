@@ -87,8 +87,12 @@ export default function OpportunityActivityTimeline({ opportunity, currentUserCo
     { accessorKey: 'status', filterFn: multiSelectFilterFn, meta: { title: 'Status', options: TASK_STATUS_OPTIONS } },
     {
       id: ACTIVITY_OVERDUE_FILTER_ID,
+      //! an event has a status too, but it is never overdue
       accessorFn: (row) =>
-        isTaskOverdue({ status: row.status, dueDate: row.calendarEvent.startDate, isAllDay: row.calendarEvent.isAllDay }) ? 'Yes' : 'No',
+        row.type === 'TASK' &&
+        isTaskOverdue({ status: row.status, dueDate: row.calendarEvent.startDate, isAllDay: row.calendarEvent.isAllDay })
+          ? 'Yes'
+          : 'No',
       filterFn: multiSelectFilterFn,
       meta: { title: 'Overdue', options: ACTIVITY_OVERDUE_OPTIONS }
     },
@@ -196,7 +200,8 @@ export default function OpportunityActivityTimeline({ opportunity, currentUserCo
 
         throw { message: result.message, expectedError: true }
       },
-      error: (err: Error & { expectedError: boolean }) => (err?.expectedError ? err.message : 'Something went wrong! Please try again later.')
+      error: (err: Error & { expectedError: boolean }) =>
+        err?.expectedError ? err.message : 'Something went wrong! Please try again later.'
     })
   }
 

@@ -44,7 +44,9 @@ export function EventDetailsDialog() {
     renderSlots,
     onEventSelect,
     onEventDelete,
-    onEventRestore
+    onEventRestore,
+    onEventCancel,
+    onEventReopen
   } = useFullCalendar()
 
   const event = detailsEventCode === null ? undefined : events.find((item) => item.id === detailsEventCode)
@@ -84,10 +86,24 @@ export function EventDetailsDialog() {
     onEventRestore?.(event)
   }
 
+  const handleCancel = () => {
+    closeEventDetails()
+    onEventCancel?.(event)
+  }
+
+  const handleReopen = () => {
+    closeEventDetails()
+    onEventReopen?.(event)
+  }
+
   //! a deleted event can only be restored, a locked one cannot change at all
-  const hasEdit = !!onEventSelect && !event.isDeleted && !event.isLocked
-  const hasDelete = !!onEventDelete && !event.isDeleted && !event.isLocked
+  //! a cancelled one can be reopened or deleted, not edited
+  const isEditable = !event.isDeleted && !event.isLocked
+  const hasEdit = !!onEventSelect && isEditable && !event.isCancelled
+  const hasDelete = !!onEventDelete && isEditable
   const hasRestore = !!onEventRestore && !!event.isDeleted && !event.isLocked
+  const hasCancel = !!onEventCancel && isEditable && !event.isCancelled
+  const hasReopen = !!onEventReopen && isEditable && !!event.isCancelled
 
   return (
     <Modal
@@ -96,7 +112,7 @@ export function EventDetailsDialog() {
       size='md'
       title='Event Details'
       footer={
-        (hasEdit || hasDelete || hasRestore || event.isLocked) && (
+        (hasEdit || hasDelete || hasRestore || hasCancel || hasReopen || event.isLocked) && (
           <>
             {event.isLocked && (
               <span className='text-muted-foreground mr-auto flex items-center gap-1.5 text-sm'>
@@ -107,6 +123,18 @@ export function EventDetailsDialog() {
             {hasEdit && (
               <Button type='button' variant='outline-primary' onClick={handleEdit}>
                 <Icons.pencil /> Edit
+              </Button>
+            )}
+
+            {hasCancel && (
+              <Button type='button' variant='outline' onClick={handleCancel}>
+                <Icons.ban /> Cancel event
+              </Button>
+            )}
+
+            {hasReopen && (
+              <Button type='button' variant='outline-primary' onClick={handleReopen}>
+                <Icons.restore /> Reopen
               </Button>
             )}
 
@@ -131,11 +159,17 @@ export function EventDetailsDialog() {
           {renderSlots.renderEventDetails?.(event) ?? (
             <div className='flex flex-col gap-4 px-1'>
               <div className='flex items-start gap-2'>
-                <span aria-hidden='true' className={getEventBulletClassName(event.color, 'mt-1.5', event.isDeleted)} />
+                <span aria-hidden='true' className={getEventBulletClassName(event.color, 'mt-1.5', event.isDeleted, event.isCancelled)} />
 
                 <div className='flex min-w-0 flex-1 flex-col gap-1'>
                   <div className='flex flex-wrap items-center gap-2'>
-                    <p className={cn('font-semibold wrap-anywhere', event.isDeleted && 'decoration-destructive line-through decoration-2')}>
+                    <p
+                      className={cn(
+                        'font-semibold wrap-anywhere',
+                        event.isCancelled && 'line-through decoration-2',
+                        event.isDeleted && 'decoration-destructive line-through decoration-2'
+                      )}
+                    >
                       {event.title}
                     </p>
 
@@ -150,6 +184,7 @@ export function EventDetailsDialog() {
                   </div>
                 </div>
 
+                {event.isCancelled && <Badge variant='red'>Cancelled</Badge>}
                 {event.isDeleted && <Badge variant='destructive'>Deleted</Badge>}
               </div>
 

@@ -96,10 +96,10 @@ export type SapBusinessPartner = {
   ContactEmployees?: SapContactEmployee[]
 }
 
-//* the body sap takes on create and update, no codes it assigns itself
+//* the body sap takes on create and update, a contact's InternalCode only on an existing row
 export type SapBusinessPartnerBody = Partial<Omit<SapBusinessPartner, 'BPAddresses' | 'ContactEmployees'>> & {
   BPAddresses?: Omit<SapBPAddress, 'BPCode' | 'RowNum'>[]
-  ContactEmployees?: Omit<SapContactEmployee, 'CardCode' | 'InternalCode'>[]
+  ContactEmployees?: Omit<SapContactEmployee, 'CardCode'>[]
 }
 
 export type SapBusinessPartnerGroup = { Code: number; Name: string; Type: SapGroupType }
@@ -182,6 +182,12 @@ export type SapDocumentLine = {
   Rate?: number //* the line currency's rate on the document date
   LineTotal?: number //* local currency
   RowTotalFC?: number //* document currency, 0 on a local currency document
+  //* base document link, set on a line copied from another document
+  BaseType?: number | null
+  BaseEntry?: number | null
+  BaseLine?: number | null
+  LineStatus?: 'bost_Open' | 'bost_Close'
+  RemainingOpenQuantity?: number //* quantity not yet copied to a target document
 }
 
 //* a text row sits after the line at AfterLineNumber, -1 puts it first
@@ -193,7 +199,8 @@ export type SapDocumentSpecialLine = {
   LineText: string
 }
 
-export type SapQuotation = {
+//* shared by sales quotations and sales orders, the sap sales documents with the same lines
+export type SapSalesDocument = {
   DocEntry: number
   DocNum: number
   Series: number
@@ -237,26 +244,30 @@ export type SapQuotation = {
   UpdateTime?: string | null
 }
 
+export type SapQuotation = SapSalesDocument
+
+//* ship-to sits next to the bill-to on an order
+export type SapOrder = SapSalesDocument & { ShipToCode: string | null; Address2: string | null }
+
 //* sap sets the number, status and totals itself
-export type SapQuotationBody = Partial<
-  Omit<
-    SapQuotation,
-    | 'DocEntry'
-    | 'DocNum'
-    | 'DocumentStatus'
-    | 'Cancelled'
-    | 'TotalDiscount'
-    | 'VatSum'
-    | 'DocTotal'
-    | 'DocRate'
-    | 'TotalDiscountFC'
-    | 'VatSumFc'
-    | 'DocTotalFc'
-    | 'CreationDate'
-    | 'DocTime'
-    | 'UpdateDate'
-    | 'UpdateTime'
-  >
->
+type SapSalesDocumentReadOnly =
+  | 'DocEntry'
+  | 'DocNum'
+  | 'DocumentStatus'
+  | 'Cancelled'
+  | 'TotalDiscount'
+  | 'VatSum'
+  | 'DocTotal'
+  | 'DocRate'
+  | 'TotalDiscountFC'
+  | 'VatSumFc'
+  | 'DocTotalFc'
+  | 'CreationDate'
+  | 'DocTime'
+  | 'UpdateDate'
+  | 'UpdateTime'
+
+export type SapQuotationBody = Partial<Omit<SapQuotation, SapSalesDocumentReadOnly>>
+export type SapOrderBody = Partial<Omit<SapOrder, SapSalesDocumentReadOnly>>
 
 export type SapGLAccount = { Code: string; Name: string }

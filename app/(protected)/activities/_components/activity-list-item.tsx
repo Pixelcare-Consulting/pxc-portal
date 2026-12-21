@@ -16,7 +16,7 @@ import { PERMISSIONS_ALLOWED_ACTIONS, PERMISSIONS_CODES } from '@/constants/perm
 import type { ActivityWithInclude } from '@/actions/activity'
 import type { TaskStatus } from '@/prisma/generated/client'
 
-const TASK_STATUS_VARIANTS = { OPEN: 'blue', DONE: 'green', CANCELLED: 'slate' } as const
+const TASK_STATUS_VARIANTS = { OPEN: 'blue', DONE: 'green', CANCELLED: 'red' } as const
 
 export function TaskStatusBadge({ status }: { status: TaskStatus }) {
   const label = TASK_STATUS_OPTIONS.find((option) => option.value === status)?.label ?? status
@@ -37,17 +37,13 @@ export default function ActivityListItem({ activity, isSelected, isLast, highlig
 
   const isTask = activity.type === 'TASK'
   const isDone = isTask && activity.status === 'DONE'
-  const isCancelled = isTask && activity.status === 'CANCELLED'
+  const isCancelled = calendarEvent.isCancelled
   const isDeleted = !!activity.deletedAt
 
   const isOverdue =
     isTask && !isDeleted && isTaskOverdue({ status: activity.status, dueDate: calendarEvent.startDate, isAllDay: calendarEvent.isAllDay })
 
-  const users = isTask
-    ? activity.assignee
-      ? [activity.assignee]
-      : []
-    : calendarEvent.participants.map((participant) => participant.user)
+  const users = isTask ? (activity.assignee ? [activity.assignee] : []) : calendarEvent.participants.map((participant) => participant.user)
 
   return (
     <div className='flex gap-2.5'>
@@ -70,7 +66,7 @@ export default function ActivityListItem({ activity, isSelected, isLast, highlig
           }
         }}
         className={cn(
-          'hover:border-primary mb-2 flex min-w-0 flex-1 cursor-pointer flex-col gap-1.5 rounded-lg border p-3 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring',
+          'hover:border-primary focus-visible:ring-ring mb-2 flex min-w-0 flex-1 cursor-pointer flex-col gap-1.5 rounded-lg border p-3 text-left transition-colors outline-none focus-visible:ring-2',
           isSelected && 'border-primary bg-primary/5 ring-primary ring-1',
           isCancelled && 'opacity-60',
           isDeleted && 'opacity-75'
@@ -107,7 +103,10 @@ export default function ActivityListItem({ activity, isSelected, isLast, highlig
               {activity.status && <TaskStatusBadge status={activity.status} />}
             </>
           ) : (
-            <Badge variant={toBadgeVariant(calendarEvent.type.color)}>{calendarEvent.type.name}</Badge>
+            <>
+              <Badge variant={toBadgeVariant(calendarEvent.type.color)}>{calendarEvent.type.name}</Badge>
+              {isCancelled && <Badge variant='red'>Cancelled</Badge>}
+            </>
           )}
 
           {isDeleted && <Badge variant='destructive'>Deleted by {activity.deletedByUser?.name ?? 'unknown'}</Badge>}

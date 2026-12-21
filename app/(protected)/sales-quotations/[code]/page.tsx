@@ -7,7 +7,7 @@ import { authorizePage } from '@/lib/authorization'
 import { isSapUnreachable } from '@/lib/sap/utils'
 import SapUnreachable from '@/components/sap-unreachable'
 import { PERMISSIONS_ALLOWED_ACTIONS, PERMISSIONS_CODES } from '@/constants/permission'
-import { isQuotationEditable } from '@/constants/sales-quotation'
+import { isDocumentOpen } from '@/constants/sales-document'
 import { SUPER_USER_ROLE_KEY } from '@/constants/role'
 import db from '@/lib/db'
 import ContentContainer from '../../_components/content-container'
@@ -53,7 +53,7 @@ export default async function SalesQuotationPage({ params }: { params: Promise<{
   const salesQuotation = result?.ok ? result.data : null
 
   //* closed and cancelled ones are read only
-  if (salesQuotation && !isQuotationEditable(salesQuotation)) redirect(`/sales-quotations/${salesQuotation.DocEntry}/view`)
+  if (salesQuotation && !isDocumentOpen(salesQuotation)) redirect(`/sales-quotations/${salesQuotation.DocEntry}/view`)
 
   const [ownerName, seriesName] = salesQuotation
     ? await Promise.all([getOwnerName(dbCode, salesQuotation.DocumentsOwner), getQuotationSeriesName(dbCode, salesQuotation.Series)])

@@ -19,7 +19,7 @@ export function DraggableEvent({ event, children, className }: DraggableEventPro
 
   //! a deleted or locked event is read only, dragging it would write to a row it cannot change
   //! no drop handler means nothing can be saved, so it must not look draggable either
-  const isDraggable = !event.isDeleted && !event.isLocked && !!onEventDrop
+  const isDraggable = !event.isDeleted && !event.isLocked && !event.isCancelled && !!onEventDrop
 
   const handleClick = (e: React.MouseEvent<HTMLDivElement>) => {
     e.stopPropagation()

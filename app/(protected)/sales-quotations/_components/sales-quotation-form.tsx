@@ -8,7 +8,8 @@ import { useAction } from 'next-safe-action/hooks'
 import { FormProvider, useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 
-import { BpDefaults, QuotationOwner, getBpDefaultsClient, upsertSalesQuotation } from '@/actions/sales-quotation'
+import { QuotationOwner, upsertSalesQuotation } from '@/actions/sales-quotation'
+import { BpDefaults, getBpDefaultsClient } from '@/actions/business-partner'
 import { PageMetadata } from '@/types/common'
 import { SapDocType, SapQuotation } from '@/types/sap'
 import { type QuotationRow, type SalesQuotationForm as SalesQuotationFormValues, salesQuotationFormSchema } from '@/schema/sales-quotation'
@@ -17,23 +18,17 @@ import {
   CURRENCY_TYPE_OPTIONS,
   CurrencyType,
   DOC_TYPE_OPTIONS,
-  formatQuotationNo,
+  formatDocNo,
   toCurrencyType,
-  toQuotationStatus
-} from '@/constants/sales-quotation'
+  toDocumentStatus
+} from '@/constants/sales-document'
 import { useCurrencyRates, useSalesQuotationLookups } from '@/hooks/safe-actions/sales-quotation'
 import { useSubmitGuard } from '@/hooks/use-submit-guard'
 import { useSubmitIntent } from '@/hooks/use-submit-intent'
 import { useConfirmAction } from '@/hooks/use-confirm-action'
 import { withCurrentOption } from '@/lib/form'
-import {
-  computeQuotationTotals,
-  formatBillToAddress,
-  getDefaultSalesQuotationValues,
-  getVatRate,
-  newLineRow,
-  toSalesQuotationFormValues
-} from '@/lib/sales-quotation'
+import { getDefaultSalesQuotationValues, toSalesQuotationFormValues } from '@/lib/sales-quotation'
+import { computeDocumentTotals, formatBpAddress, getVatRate, newLineRow } from '@/lib/sales-document'
 import { delay } from '@/lib/utils'
 import { logger } from '@/lib/logger'
 import Header from '@/components/header'
@@ -61,11 +56,11 @@ import CanView from '@/components/rbac/can-view'
 import { PERMISSIONS_ALLOWED_ACTIONS, PERMISSIONS_CODES } from '@/constants/permission'
 import { EmployeeRow } from '@/actions/user-employee-profile'
 import EmployeePickerModal from '@/app/(protected)/users/_components/employee-picker-modal'
-import { QuotationBpPickerModal } from './picker-modals'
-import QuotationLinesTable from './quotation-lines-table'
-import QuotationTotals from './quotation-totals'
-import QuotationStatusBadge from './quotation-status-badge'
-import BpStatusBadge from './bp-status-badge'
+import { SalesBpPickerModal } from '@/components/picker-modals'
+import DocumentLinesTable from '@/components/sales-document/document-lines-table'
+import DocumentTotals from '@/components/sales-document/document-totals'
+import DocumentStatusBadge from '@/components/sales-document/document-status-badge'
+import BpStatusBadge from '@/components/sales-document/bp-status-badge'
 import { getBpStatus } from '@/lib/business-partner'
 
 type SalesQuotationFormProps = {
@@ -160,7 +155,7 @@ export default function SalesQuotationForm({
   const bpDay = format(docDate ?? new Date(), 'yyyy-MM-dd')
   const bpStatus = bp ? getBpStatus(bp.status, bpDay) : null
 
-  const status = salesQuotation ? toQuotationStatus(salesQuotation) : 'Open'
+  const status = salesQuotation ? toDocumentStatus(salesQuotation) : 'Open'
 
   const currencyTypeOptions = useMemo(() => CURRENCY_TYPE_OPTIONS.map((option) => ({ ...option, code: option.value })), [])
 
@@ -224,7 +219,7 @@ export default function SalesQuotationForm({
   const totals = useMemo(
     () =>
       //* the watched rows are the form's input shape, the schema coerces them on save
-      computeQuotationTotals((rows ?? []) as QuotationRow[], docType, Number(discountPercent), vatRates, {
+      computeDocumentTotals((rows ?? []) as QuotationRow[], docType, Number(discountPercent), vatRates, {
         docCurrency: displayCurrency ?? '',
         rates: currencyRates.rates
       }),
@@ -281,12 +276,12 @@ export default function SalesQuotationForm({
     form.setValue('SalesPersonCode', defaults.SalesPersonCode ?? NO_SALES_EMPLOYEE_CODE, { shouldDirty: true })
     form.setValue('ContactPersonCode', contact?.InternalCode ?? null, { shouldDirty: true })
     form.setValue('PayToCode', billTo?.AddressName ?? '', { shouldDirty: true })
-    form.setValue('Address', formatBillToAddress(billTo), { shouldDirty: true })
+    form.setValue('Address', formatBpAddress(billTo), { shouldDirty: true })
   }
 
   const handleBillToChange = (addressName?: string) => {
     const address = bp?.billTo.find((a) => a.AddressName === addressName)
-    form.setValue('Address', formatBillToAddress(address), { shouldDirty: true })
+    form.setValue('Address', formatBpAddress(address), { shouldDirty: true })
   }
 
   //* switching type clears the lines, they have different fields
@@ -572,7 +567,7 @@ export default function SalesQuotationForm({
                     title='No.'
                     value={
                       salesQuotation ? (
-                        formatQuotationNo(seriesName, salesQuotation.DocNum)
+                        formatDocNo(seriesName, salesQuotation.DocNum)
                       ) : (
                         <span className='text-muted-foreground'>Assigned by SAP on save</span>
                       )
@@ -581,7 +576,7 @@ export default function SalesQuotationForm({
                 </Column>
 
                 <Column md={6} lg={3}>
-                  <ReadOnlyField title='Status' value={<QuotationStatusBadge status={status} />} />
+                  <ReadOnlyField title='Status' value={<DocumentStatusBadge status={status} />} />
                 </Column>
 
                 <Column lg={6} className='max-lg:hidden'>
@@ -734,7 +729,7 @@ export default function SalesQuotationForm({
                 </Column>
 
                 <Column className='min-w-0'>
-                  <QuotationLinesTable
+                  <DocumentLinesTable
                     docType={docType}
                     cardCode={cardCode}
                     docDate={docDate ?? null}
@@ -746,7 +741,7 @@ export default function SalesQuotationForm({
                 </Column>
 
                 <Column className='flex justify-end'>
-                  <QuotationTotals
+                  <DocumentTotals
                     totals={totals}
                     currency={displayCurrency}
                     docDate={docDate ?? null}
@@ -759,7 +754,7 @@ export default function SalesQuotationForm({
           </ScrollArea>
         </ContentWrapper>
 
-        <QuotationBpPickerModal
+        <SalesBpPickerModal
           isOpen={isBpPickerOpen}
           selectedCode={cardCode || null}
           onSelect={handleSelectBp}

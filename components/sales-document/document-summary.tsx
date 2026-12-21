@@ -1,12 +1,12 @@
-import { SapQuotation } from '@/types/sap'
+import { SapSalesDocument } from '@/types/sap'
 import { Separator } from '@/components/ui/separator'
-import { formatAmount, getQuotationDocTotals, round2 } from '@/lib/sales-quotation'
+import { formatAmount, getDocumentDocTotals, round2 } from '@/lib/sales-document'
 
-type QuotationSummaryProps = { quotation: SapQuotation; currency: string | null }
+type DocumentSummaryProps = { document: SapSalesDocument; currency: string | null }
 
-//* sap's own totals, before discount is worked back from them
-export default function QuotationSummary({ quotation, currency }: QuotationSummaryProps) {
-  const { discount, tax, total } = getQuotationDocTotals(quotation)
+//* shared by sales quotations and sales orders, sap's own totals, before discount is worked back from them
+export default function DocumentSummary({ document, currency }: DocumentSummaryProps) {
+  const { discount, tax, total } = getDocumentDocTotals(document)
   const beforeDiscount = round2(total - tax + discount)
 
   return (
@@ -16,7 +16,7 @@ export default function QuotationSummary({ quotation, currency }: QuotationSumma
         <span className='tabular-nums'>{formatAmount(beforeDiscount, currency)}</span>
       </div>
       <div className='flex items-center justify-between py-1'>
-        <span className='text-primary-foreground/80'>Discount ({formatAmount(quotation.DiscountPercent)}%)</span>
+        <span className='text-primary-foreground/80'>Discount ({formatAmount(document.DiscountPercent)}%)</span>
         <span className='tabular-nums'>{formatAmount(discount, currency)}</span>
       </div>
       <div className='flex items-center justify-between py-1'>

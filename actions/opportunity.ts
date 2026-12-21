@@ -13,6 +13,10 @@ import { toOpportunityRow } from '@/lib/opportunity'
 import { sapFetch } from '@/lib/sap/service-layer'
 import { buildSapTableQuery, SapTableConfig } from '@/lib/sap/odata'
 import { SapBusinessPartner } from '@/types/sap'
+import { KanbanBoardParams, kanbanBoardParamsSchema, KanbanColumnParams, kanbanColumnParamsSchema } from '@/schema/kanban'
+import { getKanbanCursorWhere, KANBAN_ORDER_BY, KANBAN_TAKE, toKanbanPage, toKanbanStages } from '@/lib/kanban-server'
+import { KanbanColumn, KanbanPage } from '@/types/kanban'
+import { withShowDeletedAllowed } from '@/lib/authorization'
 
 const USER_SUMMARY_SELECT = { code: true, name: true, isActive: true, deletedAt: true } satisfies Prisma.UserSelect
 
@@ -65,8 +69,9 @@ export async function getOpportunitiesByLeadCode(dbCode: string | null, leadCode
   }
 }
 
-export async function getDataTableOpportunitiesSvr(dbCode: string, params: DataTableParams) {
-  const { perPage, offset, globalFilter, sorting, columnFilters, isExport, isShowDeleted } = getDataTableParams(params)
+//* the table and the board filter the same way
+function buildOpportunitiesWhere(dbCode: string, params: KanbanBoardParams) {
+  const { globalFilter, columnFilters = [], isShowDeleted } = params
 
   const modelName: keyof PModels = 'Opportunity'
 
@@ -104,6 +109,16 @@ export async function getDataTableOpportunitiesSvr(dbCode: string, params: DataT
     where.AND = [...(currentFilters ?? []), ...filters]
   }
 
+  return where
+}
+
+export async function getDataTableOpportunitiesSvr(dbCode: string, params: DataTableParams) {
+  const { perPage, offset, globalFilter, sorting, columnFilters, isExport, isShowDeleted } = getDataTableParams(params)
+
+  const modelName: keyof PModels = 'Opportunity'
+
+  const where = buildOpportunitiesWhere(dbCode, { globalFilter, columnFilters, isShowDeleted })
+
   //* initialize order input
   const orderBy: Prisma.OpportunityOrderByWithRelationInput[] = buildOrderBy<typeof modelName>(sorting, {
     relationFields: [
@@ -131,7 +146,83 @@ export const getDataTableOpportunitiesSvrClient = action
   .use(authenticationMiddleware)
   .use(tenantMiddleware)
   .inputSchema(dataTableParamsSchema)
-  .action(async ({ ctx, parsedInput }) => getDataTableOpportunitiesSvr(ctx.dbCode, parsedInput))
+  .action(async ({ ctx, parsedInput }) =>
+    getDataTableOpportunitiesSvr(ctx.dbCode, withShowDeletedAllowed(ctx.ability, PERMISSIONS_CODES.OPPORTUNITIES, parsedInput))
+  )
+
+//* every stage column with its first page and its total
+export async function getKanbanOpportunitiesSvr(dbCode: string, params: KanbanBoardParams): Promise<KanbanColumn<OpportunityRow>[]> {
+  const where = buildOpportunitiesWhere(dbCode, params)
+
+  try {
+    const groups = await db.opportunity.groupBy({ by: ['stageCode'], where, _count: { _all: true } })
+    const totals = new Map(groups.map((group) => [group.stageCode, group._count._all]))
+
+    const stageRows = await db.refOpportunityStage.findMany({
+      where: { OR: [{ deletedAt: null, isActive: true }, { code: { in: [...totals.keys()] } }] },
+      orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }]
+    })
+
+    const stages = toKanbanStages(stageRows, totals, params)
+
+    const pages = await db.$transaction(
+      stages.map((stage) =>
+        db.opportunity.findMany({
+          where: { AND: [where, { stageCode: stage.code }] },
+          orderBy: KANBAN_ORDER_BY,
+          take: KANBAN_TAKE,
+          include: OPPORTUNITY_INCLUDE
+        })
+      )
+    )
+
+    return stages.map((stage, index) => {
+      const { items, nextCursor } = toKanbanPage(pages[index])
+      return { stage, total: totals.get(stage.code) ?? 0, items: items.map(toOpportunityRow), nextCursor }
+    })
+  } catch (err: any) {
+    logger.error(err, '[GET_KANBAN_OPPORTUNITIES_ERROR]:')
+    return []
+  }
+}
+
+//* the next page of one stage column
+export async function getKanbanOpportunityColumnSvr(dbCode: string, params: KanbanColumnParams): Promise<KanbanPage<OpportunityRow>> {
+  const where = buildOpportunitiesWhere(dbCode, params)
+
+  try {
+    const rows = await db.opportunity.findMany({
+      where: { AND: [where, { stageCode: params.stageCode }, getKanbanCursorWhere(params.cursor)] },
+      orderBy: KANBAN_ORDER_BY,
+      take: KANBAN_TAKE,
+      include: OPPORTUNITY_INCLUDE
+    })
+
+    const { items, nextCursor } = toKanbanPage(rows)
+    return { items: items.map(toOpportunityRow), nextCursor }
+  } catch (err: any) {
+    logger.error(err, '[GET_KANBAN_OPPORTUNITY_COLUMN_ERROR]:')
+    return { items: [], nextCursor: null }
+  }
+}
+
+export const getKanbanOpportunitiesSvrClient = action
+  .use(authenticationMiddleware)
+  .use(tenantMiddleware)
+  .inputSchema(kanbanBoardParamsSchema)
+  .action(async ({ ctx, parsedInput }) => {
+    if (!ctx.ability?.can(PERMISSIONS_ALLOWED_ACTIONS.VIEW, PERMISSIONS_CODES.OPPORTUNITIES)) return []
+    return getKanbanOpportunitiesSvr(ctx.dbCode, withShowDeletedAllowed(ctx.ability, PERMISSIONS_CODES.OPPORTUNITIES, parsedInput))
+  })
+
+export const getKanbanOpportunityColumnSvrClient = action
+  .use(authenticationMiddleware)
+  .use(tenantMiddleware)
+  .inputSchema(kanbanColumnParamsSchema)
+  .action(async ({ ctx, parsedInput }) => {
+    if (!ctx.ability?.can(PERMISSIONS_ALLOWED_ACTIONS.VIEW, PERMISSIONS_CODES.OPPORTUNITIES)) return { items: [], nextCursor: null }
+    return getKanbanOpportunityColumnSvr(ctx.dbCode, withShowDeletedAllowed(ctx.ability, PERMISSIONS_CODES.OPPORTUNITIES, parsedInput))
+  })
 
 export async function getDataTableBusinessPartnerPickerSvr(dbCode: string, params: DataTableParams) {
   try {

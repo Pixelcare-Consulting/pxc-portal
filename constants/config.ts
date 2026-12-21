@@ -120,6 +120,14 @@ export const MENU_GROUPS: MenuGroup[] = [
         actions: [PERMISSIONS_ALLOWED_ACTIONS.VIEW]
       },
       {
+        title: 'Sales Orders',
+        url: '/sales-orders',
+        icon: Icons.packageCheck,
+        items: [],
+        subjects: PERMISSIONS_CODES.SALES_ORDERS,
+        actions: [PERMISSIONS_ALLOWED_ACTIONS.VIEW]
+      },
+      {
         title: 'Report Viewer',
         url: '/report-viewer',
         icon: Icons.reportViewer,

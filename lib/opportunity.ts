@@ -12,6 +12,11 @@ export const OPPORTUNITY_STATUS_OPTIONS: { value: OpportunityStatus; label: stri
   { value: 'LOST', label: 'Lost' }
 ]
 
+//* won and lost stages close an opportunity
+export function isClosedOpportunityStatus(status?: string | null) {
+  return status === 'WON' || status === 'LOST'
+}
+
 //* prisma decimals can't cross to a client component, so value goes as a string
 export function toOpportunityRow<T extends { value: { toString(): string } | null }>(row: T): Omit<T, 'value'> & { value: string | null } {
   return { ...row, value: row.value === null ? null : row.value.toString() }

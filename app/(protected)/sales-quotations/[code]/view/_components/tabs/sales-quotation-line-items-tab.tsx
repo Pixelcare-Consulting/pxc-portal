@@ -19,10 +19,10 @@ import DataTableExportButton from '@/components/data-table/data-table-export-but
 import { DataTableViewOptions } from '@/components/data-table/data-table-view-options'
 import CanView from '@/components/rbac/can-view'
 import { PERMISSIONS_ALLOWED_ACTIONS, PERMISSIONS_CODES } from '@/constants/permission'
-import { formatAmount, fromSapDocumentRows, getDocLineTotal } from '@/lib/sales-quotation'
+import { formatAmount, fromSapDocumentRows, getDocLineTotal } from '@/lib/sales-document'
 import { formatDate } from '@/lib/utils'
 import { exportToExcel } from '@/lib/xlsx'
-import QuotationSummary from '../quotation-summary'
+import DocumentSummary from '@/components/sales-document/document-summary'
 
 type SalesQuotationLineItemsTabProps = { quotation: SapQuotation; lookups: SalesQuotationLookups | null }
 
@@ -233,7 +233,7 @@ export default function SalesQuotationLineItemsTab({ quotation, lookups }: Sales
         </DataTableContainer>
 
         <div className='flex justify-end pb-4 pl-4'>
-          <QuotationSummary quotation={quotation} currency={currency} />
+          <DocumentSummary document={quotation} currency={currency} />
         </div>
       </div>
     </ContentWrapper>

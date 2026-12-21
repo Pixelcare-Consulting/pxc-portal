@@ -9,7 +9,17 @@ import { sapString } from '@/lib/sap/endpoints'
 import { buildSapTableQuery, SapTableConfig } from '@/lib/sap/odata'
 import { toSapFailure, withoutNulls } from '@/lib/sap/utils'
 import { toItemBody } from '@/lib/item'
-import { ItemTableParams, itemCodeSchema, itemFormSchema, itemTableParamsSchema } from '@/schema/item'
+import { canWriteSalesDocument } from '@/lib/sales-document'
+import { DataTableParams } from '@/schema/data-table'
+import {
+  ItemDefaultsParams,
+  ItemTableParams,
+  itemCodeSchema,
+  itemDefaultsParamsSchema,
+  itemFormSchema,
+  itemTableParamsSchema,
+  salesItemPickerParamsSchema
+} from '@/schema/item'
 import { PERMISSIONS_ALLOWED_ACTIONS, PERMISSIONS_CODES } from '@/constants/permission'
 import { ACTIVE_OPTIONS } from '@/constants/business-partner'
 import { ITEM_OBJECT_CODE, ITEM_TYPE_OPTIONS, TAX_GROUP_CATEGORY, YES_NO_OPTIONS } from '@/constants/item'
@@ -19,6 +29,10 @@ const ITEM_FIELDS = [
   'ItemCode,ItemName,ItemType,ItemsGroupCode,InventoryItem,SalesItem,PurchaseItem,WTLiable,Manufacturer,SalesVATGroup,Valid,Frozen',
   'CreateDate,CreateTime,UpdateDate,UpdateTime'
 ].join(',')
+
+const SALES_ITEM_BASE_FILTER = "SalesItem eq 'tYES' and Valid eq 'tYES' and Frozen eq 'tNO'"
+
+export type ItemPickerRow = Pick<SapItem, 'ItemCode' | 'ItemName'>
 
 export type ItemRow = SapItem & { ItemGroupName: string | null; ManufacturerName: string | null; TaxGroupName: string | null }
 
@@ -60,9 +74,7 @@ export async function getItemSeries(dbCode: string) {
     return { series: [] as SapSeries[], defaultSeries: null }
   }
 
-  const series = list.data.value
-    .filter((s) => s.IsManual !== 'tYES' && s.Locked !== 'tYES')
-    .sort((a, b) => a.Name.localeCompare(b.Name))
+  const series = list.data.value.filter((s) => s.IsManual !== 'tYES' && s.Locked !== 'tYES').sort((a, b) => a.Name.localeCompare(b.Name))
   const defaultCode = defaultSeries.ok ? defaultSeries.data.Series : null
 
   return { series, defaultSeries: series.some((s) => s.Series === defaultCode) ? defaultCode : (series[0]?.Series ?? null) }
@@ -246,3 +258,81 @@ export const deleteItem = action
       return { status: 500, error: true, message: err instanceof Error ? err.message : 'Something went wrong!', action: actionTag }
     }
   })
+
+//* the item picker on sales quotations and sales orders
+export async function getDataTableSalesItemsSvr(dbCode: string, params: DataTableParams) {
+  try {
+    const config: SapTableConfig = {
+      globalColumns: ['ItemCode', 'ItemName'],
+      matchNothing: "ItemCode eq ''",
+      columns: { ItemCode: { field: 'ItemCode', type: 'text' }, ItemName: { field: 'ItemName', type: 'text' } },
+      sortFields: { ItemCode: 'ItemCode', ItemName: 'ItemName' }
+    }
+
+    const { $top, $skip, ...query } = buildSapTableQuery({ ...params, isExport: false }, config)
+    const $filter = query.$filter ? `${SALES_ITEM_BASE_FILTER} and (${query.$filter})` : SALES_ITEM_BASE_FILTER
+
+    const [list, count] = await Promise.all([
+      sapFetch(dbCode, 'items.list', { query: { ...query, $filter, $select: 'ItemCode,ItemName', $orderby: query.$orderby ?? 'ItemCode', $top, $skip } }), // prettier-ignore
+      sapFetch(dbCode, 'items.count', { query: { $filter } })
+    ])
+
+    if (!list.ok) throw new Error(list.message)
+
+    const data: ItemPickerRow[] = list.data.value
+    return { data, rowCount: count.ok ? Number(count.data) : data.length, error: null as string | null }
+  } catch (err: any) {
+    logger.error(err, '[GET_DATA_TABLE_SALES_ITEMS_ERROR]:')
+    return { data: [] as ItemPickerRow[], rowCount: 0, error: err instanceof Error ? err.message : 'Could not load items from SAP.' }
+  }
+}
+
+export const getDataTableSalesItemsSvrClient = action
+  .use(authenticationMiddleware)
+  .use(tenantMiddleware)
+  .inputSchema(salesItemPickerParamsSchema)
+  .action(async ({ ctx, parsedInput }) => {
+    if (!canWriteSalesDocument(ctx.ability)) return { data: [] as ItemPickerRow[], rowCount: 0, error: 'You are not allowed to do this!' }
+    return getDataTableSalesItemsSvr(ctx.dbCode, parsedInput)
+  })
+
+//* name and tax code from the item, price from sap's own pricing for the customer, quantity and date
+export async function getItemDefaults(dbCode: string, input: ItemDefaultsParams) {
+  const { itemCode, cardCode, quantity, date } = input
+
+  const [item, price] = await Promise.all([
+    sapFetch(dbCode, 'items.get', { params: { itemCode }, query: { $select: 'ItemCode,ItemName,SalesVATGroup' } }),
+    cardCode
+      ? sapFetch(dbCode, 'items.price', {
+          body: { ItemPriceParams: { CardCode: cardCode, ItemCode: itemCode, UoMQuantity: quantity, Date: date } }
+        })
+      : null
+  ])
+
+  if (!item.ok) {
+    logger.error({ itemCode, code: item.code, status: item.status }, `[GET_ITEM_DEFAULTS_ERROR]: ${item.message}`)
+    return null
+  }
+
+  //* a failed price still fills in the item, the user types the price
+  if (price && !price.ok) {
+    logger.error({ itemCode, cardCode, code: price.code, status: price.status }, `[GET_ITEM_PRICE_ERROR]: ${price.message}`)
+  }
+
+  const priced = price?.ok ? price.data : null
+
+  return {
+    ItemCode: item.data.ItemCode,
+    ItemName: item.data.ItemName,
+    SalesVATGroup: item.data.SalesVATGroup ?? null,
+    UnitPrice: priced?.Price ?? 0,
+    Currency: priced?.Currency || null, //* blank means sap has no price
+    DiscountPercent: priced?.Discount ?? 0
+  }
+}
+
+export const getItemDefaultsClient = action
+  .use(authenticationMiddleware)
+  .use(tenantMiddleware)
+  .inputSchema(itemDefaultsParamsSchema)
+  .action(async ({ ctx, parsedInput }) => getItemDefaults(ctx.dbCode, parsedInput))

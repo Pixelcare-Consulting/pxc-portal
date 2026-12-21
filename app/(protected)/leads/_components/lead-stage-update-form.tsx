@@ -35,20 +35,31 @@ type LeadStageUpdateFormProps = {
   lead: Pick<LeadWithInclude, 'code' | 'name' | 'stageCode' | 'stage'>
   stageUpdate: LeadStageUpdateWithInclude | null
   isLoading?: boolean
+  presetStageCode?: string | null //* set by a kanban drop, the picker is locked to it
   onClose: () => void
   onSuccess: () => void
+  onConflict?: () => void
 }
 
-export default function LeadStageUpdateForm({ isOpen, lead, stageUpdate, isLoading, onClose, onSuccess }: LeadStageUpdateFormProps) {
+export default function LeadStageUpdateForm({
+  isOpen,
+  lead,
+  stageUpdate,
+  isLoading,
+  presetStageCode,
+  onClose,
+  onSuccess,
+  onConflict
+}: LeadStageUpdateFormProps) {
   const isCreate = !stageUpdate
 
   const values = useMemo(
     () => ({
       leadCode: lead.code,
-      newStageCode: stageUpdate?.newStageCode ?? '',
+      newStageCode: stageUpdate?.newStageCode ?? presetStageCode ?? '',
       remarks: stageUpdate?.remarks ?? ''
     }),
-    [lead, stageUpdate]
+    [lead, stageUpdate, presetStageCode]
   )
 
   const form = useForm({
@@ -81,6 +92,13 @@ export default function LeadStageUpdateForm({ isOpen, lead, stageUpdate, isLoadi
         }
 
         toast.error(result.message)
+
+        //* the stage moved in another tab, close and let the caller reload
+        if (result.status === 409) {
+          onClose()
+          onConflict?.()
+        }
+
         return
       }
 
@@ -157,7 +175,8 @@ export default function LeadStageUpdateForm({ isOpen, lead, stageUpdate, isLoadi
                       data={stageOptions}
                       isLoading={stages.isLoading || isLoading}
                       isRequired
-                      description='The stage this lead moves to'
+                      description={presetStageCode ? 'Set by where you dropped the card' : 'The stage this lead moves to'}
+                      extendedProps={{ comboboxInputProps: { disabled: !!presetStageCode } }}
                     />
                   ) : (
                     <ReadOnlyField

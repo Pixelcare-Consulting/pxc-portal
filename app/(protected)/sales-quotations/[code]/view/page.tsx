@@ -2,13 +2,8 @@ import { notFound } from 'next/navigation'
 
 import { getCurrentUserWithAbility } from '@/actions/user'
 import { getViewableReports } from '@/actions/report'
-import {
-  getBpDefaults,
-  getOwnerName,
-  getQuotationSeriesName,
-  getSalesQuotationByDocEntry,
-  getSalesQuotationLookups
-} from '@/actions/sales-quotation'
+import { getOwnerName, getQuotationSeriesName, getSalesQuotationByDocEntry, getSalesQuotationLookups } from '@/actions/sales-quotation'
+import { getBpDefaults } from '@/actions/business-partner'
 import { getCurrentDbCode } from '@/lib/sap/access'
 import { authorizePage } from '@/lib/authorization'
 import { isSapUnreachable } from '@/lib/sap/utils'

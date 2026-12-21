@@ -22,6 +22,7 @@ export function useCalendarEventsSvr(params: CalendarEventParams, dependencies?:
     params.globalFilter,
     JSON.stringify(params.columnFilters),
     params.isShowDeleted,
+    params.isShowCancelled,
     ...(dependencies || [])
   ])
 

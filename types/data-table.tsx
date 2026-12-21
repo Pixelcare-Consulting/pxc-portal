@@ -2,7 +2,7 @@ import { Icon } from '@/components/icons'
 
 export type FilterOption = { label: string; value: string; icon?: Icon }
 
-export type DataTableViewMode = 'table' | 'card'
+export type DataTableViewMode = 'table' | 'card' | 'kanban'
 
 export type NumericOperator = 'eq' | 'ne' | 'lt' | 'lte' | 'gt' | 'gte' | 'isBetween' | 'isEmpty' | 'isNotEmpty'
 export type NumericFilterValue = { operator: NumericOperator; value: number | null; valueTo: number | null }

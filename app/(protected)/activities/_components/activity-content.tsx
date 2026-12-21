@@ -56,14 +56,18 @@ import {
   CALENDAR_EVENT_TYPE_CODES,
   TASK_STATUS_OPTIONS
 } from '@/constants/activity'
+import CancelReasonModal from '@/components/cancel-reason-modal'
+import { logger } from '@/lib/logger'
 import {
   ActivityWithInclude,
+  cancelActivityClient,
+  completeActivityClient,
   deleteActivityClient,
   getDataTableActivitiesSvrClient,
-  restoreActivityClient,
-  updateActivityStatusClient
+  reopenActivityClient,
+  restoreActivityClient
 } from '@/actions/activity'
-import type { TaskStatus } from '@/prisma/generated/client'
+import type { CancelReasonForm } from '@/schema/common'
 import { TaskStatusBadge } from './activity-list-item'
 
 type ActivityContentProps = { currentUserCode: number | null; isSuperUser: boolean }
@@ -82,6 +86,10 @@ function toScheduleLabel(activity: ActivityWithInclude) {
 //* the overdue column, an open task past its due time
 function toOverdueLabel(activity: ActivityWithInclude) {
   const { calendarEvent } = activity
+
+  //! an event has a status too, but it is never overdue
+  if (activity.type !== 'TASK') return 'No'
+
   return isTaskOverdue({ status: activity.status, dueDate: calendarEvent.startDate, isAllDay: calendarEvent.isAllDay }) ? 'Yes' : 'No'
 }
 
@@ -90,11 +98,7 @@ function toPeople(activity: ActivityWithInclude) {
   return activity.calendarEvent.participants.map((participant) => participant.user)
 }
 
-const STATUS_MESSAGES: Record<TaskStatus, string> = {
-  OPEN: 'Reopening task...',
-  DONE: 'Marking task as done...',
-  CANCELLED: 'Cancelling task...'
-}
+type StatusResponse = { data?: { error: boolean; message: string } } | undefined
 
 export default function ActivityContent({ currentUserCode, isSuperUser }: ActivityContentProps) {
   const router = useRouter()
@@ -103,6 +107,8 @@ export default function ActivityContent({ currentUserCode, isSuperUser }: Activi
 
   const deleteConfirm = useConfirmAction<ActivityTarget>()
   const restoreConfirm = useConfirmAction<ActivityTarget>()
+  const cancelConfirm = useConfirmAction<ActivityWithInclude>()
+  const reopenConfirm = useConfirmAction<ActivityWithInclude>()
 
   const canAssign = !!CanView({ subject: PERMISSIONS_CODES.ACTIVITIES, action: PERMISSIONS_ALLOWED_ACTIONS.ASSIGN, isReturnBoolean: true })
 
@@ -119,9 +125,16 @@ export default function ActivityContent({ currentUserCode, isSuperUser }: Activi
     [eventTypes.data]
   )
 
-  //* the assignee or a user who can assign
-  const canChangeStatus = (activity: ActivityWithInclude) =>
-    activity.type === 'TASK' && !activity.deletedAt && (canAssign || activity.assigneeCode === currentUserCode)
+  //* done needs the assignee or a user who can assign
+  const canMarkDone = (activity: ActivityWithInclude) =>
+    activity.type === 'TASK' &&
+    !activity.deletedAt &&
+    activity.status === 'OPEN' &&
+    (canAssign || activity.assigneeCode === currentUserCode)
+
+  //* a task follows its status, an event its cancel flag
+  const isClosed = (activity: ActivityWithInclude) =>
+    activity.type === 'TASK' ? activity.status !== 'OPEN' : activity.calendarEvent.isCancelled
 
   const getRowActions = (activity: ActivityWithInclude): DataTableRowAction[] => [
     {
@@ -129,24 +142,24 @@ export default function ActivityContent({ currentUserCode, isSuperUser }: Activi
       icon: <Icons.check />,
       subject: PERMISSIONS_CODES.ACTIVITIES,
       action: PERMISSIONS_ALLOWED_ACTIONS.COMPLETE,
-      isHidden: !canChangeStatus(activity) || activity.status !== 'OPEN',
-      onClick: () => handleStatusChange(activity, 'DONE')
+      isHidden: !canMarkDone(activity),
+      onClick: () => handleComplete(activity)
     },
     {
       label: 'Reopen',
       icon: <Icons.restore />,
       subject: PERMISSIONS_CODES.ACTIVITIES,
       action: PERMISSIONS_ALLOWED_ACTIONS.REOPEN,
-      isHidden: !canChangeStatus(activity) || activity.status === 'OPEN',
-      onClick: () => handleStatusChange(activity, 'OPEN')
+      isHidden: !!activity.deletedAt || !isClosed(activity),
+      onClick: () => reopenConfirm.open(activity)
     },
     {
-      label: 'Cancel task',
+      label: activity.type === 'TASK' ? 'Cancel task' : 'Cancel event',
       icon: <Icons.ban />,
       subject: PERMISSIONS_CODES.ACTIVITIES,
       action: PERMISSIONS_ALLOWED_ACTIONS.CANCEL,
-      isHidden: !canChangeStatus(activity) || activity.status !== 'OPEN',
-      onClick: () => handleStatusChange(activity, 'CANCELLED')
+      isHidden: !!activity.deletedAt || isClosed(activity),
+      onClick: () => cancelConfirm.open(activity)
     }
   ]
 
@@ -162,7 +175,7 @@ export default function ActivityContent({ currentUserCode, isSuperUser }: Activi
       header: ({ column }) => <DataTableColumnHeader column={column} title='Title' />,
       cell: ({ row: { original } }) => (
         <div className='flex max-w-80 min-w-40 flex-col'>
-          <span className={cn(original.status === 'DONE' && 'text-muted-foreground line-through')}>
+          <span className={cn((original.status === 'DONE' || original.calendarEvent.isCancelled) && 'text-muted-foreground line-through')}>
             <DataTableTextCell value={original.title} highlight={table.getState().globalFilter} />
           </span>
           {original.description && (
@@ -276,6 +289,19 @@ export default function ActivityContent({ currentUserCode, isSuperUser }: Activi
       }
     },
     {
+      accessorFn: (row) => row.calendarEvent.cancelReason,
+      accessorKey: 'cancelReason',
+      enableSorting: false,
+      header: ({ column }) => <DataTableColumnHeader column={column} title='Cancel Reason' />,
+      cell: ({ row: { original } }) =>
+        original.calendarEvent.cancelReason ? (
+          <span className='line-clamp-2 max-w-80 min-w-40'>
+            <DataTableTextCell value={original.calendarEvent.cancelReason} />
+          </span>
+        ) : null,
+      meta: { title: 'Cancel Reason', exportValue: (row) => row.calendarEvent.cancelReason ?? '' }
+    },
+    {
       accessorKey: 'createdAt',
       filterFn: dateFilterFn,
       header: ({ column }) => <DataTableColumnHeader column={column} title='Created At' />,
@@ -296,7 +322,7 @@ export default function ActivityContent({ currentUserCode, isSuperUser }: Activi
       minSize: 140,
       header: ({ column }) => <DataTableColumnHeader column={column} title='Actions' className='text-center' />,
       cell: ({ row: { original } }) => {
-        const { code, title, deletedAt } = original
+        const { code, title, deletedAt, calendarEvent } = original
 
         return (
           <DataTableActionsCellWrapper>
@@ -310,13 +336,16 @@ export default function ActivityContent({ currentUserCode, isSuperUser }: Activi
                   </TooltipWrapper>
                 </CanView>
 
-                <CanView subject={PERMISSIONS_CODES.ACTIVITIES} action={PERMISSIONS_ALLOWED_ACTIONS.EDIT}>
-                  <TooltipWrapper label='Edit'>
-                    <Button variant='ghost' size='icon-sm' onClick={() => router.push(`/activities/${code}`)}>
-                      <Icons.pencil className='text-muted-foreground size-4' />
-                    </Button>
-                  </TooltipWrapper>
-                </CanView>
+                {/* //* a cancelled one is reopened before it can be edited */}
+                {!calendarEvent.isCancelled && (
+                  <CanView subject={PERMISSIONS_CODES.ACTIVITIES} action={PERMISSIONS_ALLOWED_ACTIONS.EDIT}>
+                    <TooltipWrapper label='Edit'>
+                      <Button variant='ghost' size='icon-sm' onClick={() => router.push(`/activities/${code}`)}>
+                        <Icons.pencil className='text-muted-foreground size-4' />
+                      </Button>
+                    </TooltipWrapper>
+                  </CanView>
+                )}
 
                 <CanView subject={PERMISSIONS_CODES.ACTIVITIES} action={PERMISSIONS_ALLOWED_ACTIONS.DELETE}>
                   <TooltipWrapper label='Delete'>
@@ -348,26 +377,28 @@ export default function ActivityContent({ currentUserCode, isSuperUser }: Activi
     columns,
     initialState: {
       ...DEFAULT_TABLE_INITIAL_STATE,
-      columnVisibility: { [ACTIVITY_OVERDUE_FILTER_ID]: false, createdAt: false, updatedAt: false }
+      columnVisibility: { [ACTIVITY_OVERDUE_FILTER_ID]: false, cancelReason: false, createdAt: false, updatedAt: false }
     },
     getRowId: (row) => row.id
   })
 
   const dataTableActivitiesSvr = useDataTableActivitiesSvr(params, { setData, setRowCount }, [refreshKey])
   const dataTableActivitiesSvrExport = useAction(getDataTableActivitiesSvrClient)
-  const statusAction = useAction(updateActivityStatusClient)
+  const completeAction = useAction(completeActivityClient)
+  const cancelAction = useAction(cancelActivityClient)
+  const reopenAction = useAction(reopenActivityClient)
   const deleteActivityAction = useAction(deleteActivityClient)
   const restoreActivityAction = useAction(restoreActivityClient)
 
   const isLoading = dataTableActivitiesSvr.isLoading
 
-  const handleStatusChange = (activity: ActivityWithInclude, status: TaskStatus) => {
-    toast.promise(statusAction.executeAsync({ code: activity.code, status }), {
-      loading: STATUS_MESSAGES[status],
+  const runStatusChange = (request: Promise<StatusResponse>, loading: string) => {
+    toast.promise(request, {
+      loading,
       success: (response) => {
         const result = response?.data
 
-        if (!response || !result) throw { message: 'Failed to update the task status!', unExpectedError: true }
+        if (!response || !result) throw { message: 'Failed to update the activity!', unExpectedError: true }
 
         if (!result.error) {
           refetch()
@@ -379,6 +410,48 @@ export default function ActivityContent({ currentUserCode, isSuperUser }: Activi
       error: (err: Error & { expectedError: boolean }) =>
         err?.expectedError ? err.message : 'Something went wrong! Please try again later.'
     })
+  }
+
+  const handleComplete = (activity: ActivityWithInclude) => {
+    runStatusChange(completeAction.executeAsync({ code: activity.code }), 'Marking task as done...')
+  }
+
+  const handleConfirmCancel = async ({ reason }: CancelReasonForm) => {
+    if (!cancelConfirm.target) return
+
+    try {
+      const result = (await cancelAction.executeAsync({ code: cancelConfirm.target.code, reason }))?.data
+
+      if (!result) throw new Error('Failed to cancel the activity!')
+
+      //! keep the dialog open on an error so the reason is not lost, unless it changed in another tab
+      if (result.error) {
+        toast.error(result.message)
+
+        if (result.status === 409) {
+          cancelConfirm.close()
+          refetch()
+        }
+
+        return
+      }
+
+      toast.success(result.message)
+      cancelConfirm.close()
+      refetch()
+    } catch (err) {
+      logger.error(err, '[CANCEL_ACTIVITY_ERROR]:')
+      toast.error('Something went wrong! Please try again later.')
+    }
+  }
+
+  const handleConfirmReopen = () => {
+    if (!reopenConfirm.target) return
+
+    const { code } = reopenConfirm.target
+    reopenConfirm.close()
+
+    runStatusChange(reopenAction.executeAsync({ code }), 'Reopening...')
   }
 
   const handleConfirmDelete = () => {
@@ -568,6 +641,24 @@ export default function ActivityContent({ currentUserCode, isSuperUser }: Activi
         onConfirm={handleConfirmRestore}
         onConfirmText='Restore'
         onCancel={restoreConfirm.close}
+      />
+
+      <CancelReasonModal
+        isOpen={cancelConfirm.isOpen}
+        title={cancelConfirm.target?.type === 'EVENT' ? 'Cancel Event' : 'Cancel Task'}
+        description={cancelConfirm.target ? `Say why "${cancelConfirm.target.title}" is being cancelled.` : undefined}
+        isExecuting={cancelAction.isExecuting}
+        onConfirm={handleConfirmCancel}
+        onClose={cancelConfirm.close}
+      />
+
+      <AlertModal
+        isOpen={reopenConfirm.isOpen}
+        title={reopenConfirm.target?.type === 'EVENT' ? 'Reopen Event' : 'Reopen Task'}
+        description={`Reopen "${reopenConfirm.target?.title ?? ''}"?${reopenConfirm.target?.calendarEvent.isCancelled ? ' Its cancel reason will be cleared.' : ''}`}
+        onConfirm={handleConfirmReopen}
+        onConfirmText='Reopen'
+        onCancel={reopenConfirm.close}
       />
     </div>
   )
