@@ -168,6 +168,7 @@ No route-guard step is needed: [proxy.ts](proxy.ts) fails closed, so any path th
 - Passwords go through better-auth's `hashPassword` from `better-auth/crypto`, stored on the `Account` row with `providerId: 'credential'`, never on `User`.
 - Data freshness relies on `router.refresh()` after mutations; there is no `revalidatePath`/`revalidateTag` in use, so don't mix in a second cache strategy without a reason.
 - `logger` is pino and is imported in both server and client files here; keep messages tagged `'[CONTEXT_ERROR]:'`.
+- `bp.update` replaces a business partner's addresses and contacts. Each existing contact must carry its `InternalCode`, or SAP tries to remove it and refuses one a document uses.
 - `app/examples/` is knowingly stale. Skip it in refactors and lint sweeps, it is maintained separately.
 
 ## Shared helpers worth knowing before writing your own

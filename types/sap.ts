@@ -96,10 +96,10 @@ export type SapBusinessPartner = {
   ContactEmployees?: SapContactEmployee[]
 }
 
-//* the body sap takes on create and update, no codes it assigns itself
+//* the body sap takes on create and update, a contact's InternalCode only on an existing row
 export type SapBusinessPartnerBody = Partial<Omit<SapBusinessPartner, 'BPAddresses' | 'ContactEmployees'>> & {
   BPAddresses?: Omit<SapBPAddress, 'BPCode' | 'RowNum'>[]
-  ContactEmployees?: Omit<SapContactEmployee, 'CardCode' | 'InternalCode'>[]
+  ContactEmployees?: Omit<SapContactEmployee, 'CardCode'>[]
 }
 
 export type SapBusinessPartnerGroup = { Code: number; Name: string; Type: SapGroupType }

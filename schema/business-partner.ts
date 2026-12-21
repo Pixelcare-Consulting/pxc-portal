@@ -23,6 +23,7 @@ export const bpAddressFormSchema = z.object({
 })
 
 export const contactEmployeeFormSchema = z.object({
+  InternalCode: z.number().int().nullish(), //* sap's row key, empty on a new contact
   Name: z.string().trim().min(1, 'Contact ID is required').max(50, 'Must be at most 50 characters'),
   Title: optionalText(10),
   Position: optionalText(90),
