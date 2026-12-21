@@ -32,11 +32,11 @@ import { TooltipWrapper } from '@/components/tooltip-wrapper'
 import ContentWrapper from '@/components/content-wrapper'
 import CanView from '@/components/rbac/can-view'
 import { PERMISSIONS_ALLOWED_ACTIONS, PERMISSIONS_CODES } from '@/constants/permission'
-import { isQuotationEditable, toQuotationStatus } from '@/constants/sales-quotation'
-import { formatAmount, getDocTotal } from '@/lib/sales-quotation'
+import { isDocumentOpen, toDocumentStatus } from '@/constants/sales-document'
+import { formatAmount, getDocTotal } from '@/lib/sales-document'
 import { formatDate } from '@/lib/utils'
 import { exportToExcel } from '@/lib/xlsx'
-import QuotationStatusBadge from './quotation-status-badge'
+import DocumentStatusBadge from '@/components/sales-document/document-status-badge'
 
 const STATUS_FILTER_OPTIONS: FilterOption[] = [
   { label: 'Open', value: 'bost_Open' },
@@ -88,11 +88,11 @@ export default function SalesQuotationContent() {
     },
     {
       id: 'Status',
-      accessorFn: (row) => toQuotationStatus(row),
+      accessorFn: (row) => toDocumentStatus(row),
       enableSorting: false,
       header: ({ column }) => <DataTableColumnHeader column={column} title='Status' />,
-      cell: ({ row: { original: data } }) => <QuotationStatusBadge status={toQuotationStatus(data)} />,
-      meta: { title: 'Status', options: STATUS_FILTER_OPTIONS, exportValue: (row) => toQuotationStatus(row) }
+      cell: ({ row: { original: data } }) => <DocumentStatusBadge status={toDocumentStatus(data)} />,
+      meta: { title: 'Status', options: STATUS_FILTER_OPTIONS, exportValue: (row) => toDocumentStatus(row) }
     },
     {
       accessorKey: 'SalesEmployeeName',
@@ -128,7 +128,7 @@ export default function SalesQuotationContent() {
               </TooltipWrapper>
             </CanView>
 
-            {isQuotationEditable(original) && (
+            {isDocumentOpen(original) && (
               <CanView subject={PERMISSIONS_CODES.SALES_QUOTATIONS} action={PERMISSIONS_ALLOWED_ACTIONS.EDIT}>
                 <TooltipWrapper label='Edit'>
                   <Button variant='ghost' size='icon-sm' onClick={() => router.push(href)}>

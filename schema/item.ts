@@ -30,6 +30,18 @@ export const itemTableLookupsSchema = z.object({
 
 export const itemTableParamsSchema = dataTableParamsSchema.extend({ lookups: itemTableLookupsSchema })
 
+//* the sales document item picker
+export const salesItemPickerParamsSchema = dataTableParamsSchema
+
+//* no customer means no sap price, only the item's name and tax code
+export const itemDefaultsParamsSchema = z.object({
+  itemCode: z.string().trim().min(1),
+  cardCode: z.string().trim().nullish(),
+  quantity: z.number().positive().catch(1),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be yyyy-MM-dd')
+})
+
+export type ItemDefaultsParams = z.infer<typeof itemDefaultsParamsSchema>
 export type ItemForm = z.infer<typeof itemFormSchema>
 export type ItemTableLookups = z.infer<typeof itemTableLookupsSchema>
 export type ItemTableParams = z.infer<typeof itemTableParamsSchema>

@@ -23,6 +23,7 @@ export const PERMISSIONS_CODES = {
   BUSINESS_PARTNERS: 'p-business-partners',
   ITEMS: 'p-items',
   SALES_QUOTATIONS: 'p-sales-quotations',
+  SALES_ORDERS: 'p-sales-orders',
   LEADS: 'p-leads',
   OPPORTUNITIES: 'p-opportunities',
   LEAD_STAGE_UPDATES: 'p-lead-stage-updates',

@@ -4,7 +4,7 @@ import { useAction } from 'next-safe-action/hooks'
 import { DataTableParams } from '@/schema/data-table'
 import { SafeActionHook } from '@/types/safe-action'
 import { getDataTableLeadPickerSvrClient, getDataTableLeadsSvrClient, getKanbanLeadColumnSvrClient, getKanbanLeadsSvrClient } from '@/actions/lead' // prettier-ignore
-import { useServerTable } from '@/hooks/safe-actions/sales-quotation'
+import { useServerTable } from '@/hooks/use-server-table'
 import { useKanbanBoard } from '@/hooks/use-kanban-board'
 import { KanbanBoardParams } from '@/schema/kanban'
 

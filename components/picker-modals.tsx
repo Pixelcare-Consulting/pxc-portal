@@ -16,9 +16,12 @@ import DataTableColumnFilterWrapper from '@/components/data-table/data-table-col
 import DataTableRefreshButton from '@/components/data-table/data-table-refresh-button'
 import { Button } from '@/components/ui/button'
 import { useDataTableServer } from '@/hooks/use-data-table-server'
-import { useDataTableQuotationBpsSvr, useDataTableGLAccountsSvr, useDataTableSalesItemsSvr } from '@/hooks/safe-actions/sales-quotation'
+import { useDataTableGLAccountsSvr } from '@/hooks/safe-actions/sales-quotation'
+import { useDataTableSalesBpsSvr } from '@/hooks/safe-actions/business-partner'
+import { useDataTableSalesItemsSvr } from '@/hooks/safe-actions/item'
 import { DEFAULT_TABLE_INITIAL_STATE } from '@/constants/data-table'
-import { QuotationBpPickerRow, ItemPickerRow } from '@/actions/sales-quotation'
+import { SalesBpPickerRow } from '@/actions/business-partner'
+import { ItemPickerRow } from '@/actions/item'
 import { BusinessPartnerPickerRow, OpportunityRow } from '@/actions/opportunity'
 import { useDataTableBusinessPartnerPickerSvr, useDataTableOpportunityPickerSvr } from '@/hooks/safe-actions/opportunity'
 import { Badge } from '@/components/ui/badge'
@@ -33,7 +36,7 @@ import { SafeActionHook } from '@/types/safe-action'
 import { DataTableParams } from '@/schema/data-table'
 import { CARD_TYPE_OPTIONS, toCurrencyLabel, toOptionLabel } from '@/constants/business-partner'
 import { getBpStatus } from '@/lib/business-partner'
-import BpStatusBadge from './bp-status-badge'
+import BpStatusBadge from '@/components/sales-document/bp-status-badge'
 
 //* format turns a raw sap value into its label, e.g. '##' to All Currencies, render draws the cell itself
 type PickerColumn<T> = {
@@ -133,13 +136,8 @@ function PickerTable<T>({ columns, rowId, selectedId, onSelect, isRowDisabled, u
 
 type PickerModalProps<T> = { isOpen: boolean; selectedCode: string | null; onSelect: (row: T) => void; onClose: () => void }
 
-export function QuotationBpPickerModal({
-  isOpen,
-  selectedCode,
-  onSelect,
-  onClose,
-  day
-}: PickerModalProps<QuotationBpPickerRow> & { day: string }) {
+//* sales quotations and sales orders, customers and sap leads
+export function SalesBpPickerModal({ isOpen, selectedCode, onSelect, onClose, day }: PickerModalProps<SalesBpPickerRow> & { day: string }) {
   return (
     <Modal
       isOpen={isOpen}
@@ -154,7 +152,7 @@ export function QuotationBpPickerModal({
       extendedProps={{ dialogTitleProps: { className: 'flex items-center gap-2' } }}
     >
       {isOpen && (
-        <PickerTable<QuotationBpPickerRow>
+        <PickerTable<SalesBpPickerRow>
           columns={[
             { key: 'CardCode', title: 'Code' },
             { key: 'CardName', title: 'Name' },
@@ -166,7 +164,7 @@ export function QuotationBpPickerModal({
           selectedId={selectedCode}
           onSelect={onSelect}
           isRowDisabled={(row) => !getBpStatus(row, day).isActive}
-          useRows={useDataTableQuotationBpsSvr}
+          useRows={useDataTableSalesBpsSvr}
         />
       )}
     </Modal>

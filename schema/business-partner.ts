@@ -97,6 +97,9 @@ export const businessPartnerTableLookupsSchema = z.object({
 
 export const businessPartnerTableParamsSchema = dataTableParamsSchema.extend({ lookups: businessPartnerTableLookupsSchema })
 
+//* the sales document bp picker, customers and sap leads
+export const salesBpPickerParamsSchema = dataTableParamsSchema
+
 export type BPAddressForm = z.infer<typeof bpAddressFormSchema>
 export type ContactEmployeeForm = z.infer<typeof contactEmployeeFormSchema>
 export type BusinessPartnerForm = z.infer<typeof businessPartnerFormSchema>

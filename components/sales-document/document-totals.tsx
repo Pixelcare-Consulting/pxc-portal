@@ -3,22 +3,22 @@
 import { format } from 'date-fns'
 import { useFormContext } from 'react-hook-form'
 
-import { SalesQuotationForm } from '@/schema/sales-quotation'
-import { computeQuotationTotals, formatAmount } from '@/lib/sales-quotation'
+import { computeDocumentTotals, formatAmount } from '@/lib/sales-document'
 import InputField from '@/components/forms/input-field'
 import { Separator } from '@/components/ui/separator'
+import { SalesDocumentFormBase } from '@/components/sales-document/document-lines-table'
 
-type QuotationTotalsProps = {
-  totals: ReturnType<typeof computeQuotationTotals>
+type DocumentTotalsProps = {
+  totals: ReturnType<typeof computeDocumentTotals>
   currency: string | null
   docDate: Date | null
   isRatesLoading: boolean
-  missingCurrencies: string[] //* the quotation's and the lines' currencies sap has no rate for
+  missingCurrencies: string[] //* the document's and the lines' currencies sap has no rate for
 }
 
-//* worked out in the browser as you type, sap's own figures win once saved
-export default function QuotationTotals({ totals, currency, docDate, isRatesLoading, missingCurrencies }: QuotationTotalsProps) {
-  const form = useFormContext<SalesQuotationForm>()
+//* shared by sales quotations and sales orders, worked out in the browser as you type, sap's own figures win once saved
+export default function DocumentTotals({ totals, currency, docDate, isRatesLoading, missingCurrencies }: DocumentTotalsProps) {
+  const form = useFormContext<SalesDocumentFormBase>()
 
   const missing = missingCurrencies
 

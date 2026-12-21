@@ -2,8 +2,15 @@ import { useEffect } from 'react'
 import { useAction } from 'next-safe-action/hooks'
 
 import { ItemTableLookups, ItemTableParams } from '@/schema/item'
+import { DataTableParams } from '@/schema/data-table'
 import { SafeActionHook } from '@/types/safe-action'
-import { getDataTableItemsSvrClient, getItemLookupsClient, getItemSeriesClient } from '@/actions/item'
+import { useServerTable } from '@/hooks/use-server-table'
+import { getDataTableItemsSvrClient, getDataTableSalesItemsSvrClient, getItemLookupsClient, getItemSeriesClient } from '@/actions/item'
+
+//* the item picker on sales quotations and sales orders
+export function useDataTableSalesItemsSvr(params: DataTableParams, hook: SafeActionHook, isEnabled: boolean) {
+  return useServerTable(getDataTableSalesItemsSvrClient, params, hook, isEnabled)
+}
 
 export function useItemLookups(dependencies?: any[]) {
   const { execute, executeAsync, isExecuting: isLoading, result } = useAction(getItemLookupsClient)

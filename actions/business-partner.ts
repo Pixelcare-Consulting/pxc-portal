@@ -1,6 +1,7 @@
 'use server'
 
 import { z } from 'zod'
+import { format } from 'date-fns'
 
 import { action, authenticationMiddleware, tenantMiddleware } from '@/lib/safe-action'
 import { logger } from '@/lib/logger'
@@ -9,12 +10,15 @@ import { sapString } from '@/lib/sap/endpoints'
 import { buildSapTableQuery, SapTableConfig } from '@/lib/sap/odata'
 import { toSapFailure } from '@/lib/sap/utils'
 import { createBusinessPartnerInSap } from '@/lib/sap/business-partner'
-import { toBusinessPartnerBody } from '@/lib/business-partner'
+import { BpStatusFields, getBpStatus, toBusinessPartnerBody } from '@/lib/business-partner'
+import { canWriteSalesDocument } from '@/lib/sales-document'
+import { DataTableParams } from '@/schema/data-table'
 import {
   BusinessPartnerTableParams,
   businessPartnerCodeSchema,
   businessPartnerFormSchema,
-  businessPartnerTableParamsSchema
+  businessPartnerTableParamsSchema,
+  salesBpPickerParamsSchema
 } from '@/schema/business-partner'
 import { PERMISSIONS_ALLOWED_ACTIONS, PERMISSIONS_CODES } from '@/constants/permission'
 import { ACTIVE_OPTIONS, ALL_CURRENCIES, BP_CARD_TYPE_OPTIONS, BP_MODULE_BASE_FILTER } from '@/constants/business-partner'
@@ -27,6 +31,30 @@ import {
   SapCurrency,
   SapSalesPerson
 } from '@/types/sap'
+
+//* sap leads can be quoted too, they convert to customers later
+//* inactive ones are listed with their status but cannot be picked, sap would save the document as a draft
+const SALES_BP_BASE_FILTER = "(CardType eq 'cCustomer' or CardType eq 'cLid')"
+
+//* the flags, dates and remarks behind sap's active, inactive and advanced status
+const BP_STATUS_SELECT = 'Valid,Frozen,ValidFrom,ValidTo,ValidRemarks,FrozenFrom,FrozenTo,FrozenRemarks'
+
+export type SalesBpPickerRow = Pick<SapBusinessPartner, 'CardCode' | 'CardName' | 'CardType' | 'Currency'> & BpStatusFields
+
+export type BpDefaults = {
+  CardCode: string
+  CardName: string
+  Currency: string | null
+  SalesPersonCode: number | null
+  ContactPerson: string | null
+  BilltoDefault: string | null
+  ShipToDefault: string | null
+  PriceListNum: number | null
+  contacts: SapContactEmployee[]
+  billTo: SapBPAddress[]
+  shipTo: SapBPAddress[]
+  status: BpStatusFields
+}
 
 //* only the columns the list shows
 const BP_LIST_SELECT = [
@@ -304,3 +332,108 @@ export const deleteBusinessPartner = action
       return { status: 500, error: true, message: err instanceof Error ? err.message : 'Something went wrong!', action: actionTag }
     }
   })
+
+//* the bp picker on sales quotations and sales orders
+export async function getDataTableSalesBpsSvr(dbCode: string, params: DataTableParams) {
+  try {
+    const config: SapTableConfig = {
+      globalColumns: ['CardCode', 'CardName'],
+      matchNothing: "CardCode eq ''",
+      columns: { CardCode: { field: 'CardCode', type: 'text' }, CardName: { field: 'CardName', type: 'text' } },
+      sortFields: { CardCode: 'CardCode', CardName: 'CardName' }
+    }
+
+    const { $top, $skip, ...query } = buildSapTableQuery({ ...params, isExport: false }, config)
+    const $filter = query.$filter ? `${SALES_BP_BASE_FILTER} and (${query.$filter})` : SALES_BP_BASE_FILTER
+
+    const [list, count] = await Promise.all([
+      sapFetch(dbCode, 'bp.list', { query: { ...query, $filter, $select: `CardCode,CardName,CardType,Currency,${BP_STATUS_SELECT}`, $orderby: query.$orderby ?? 'CardCode', $top, $skip } }), // prettier-ignore
+      sapFetch(dbCode, 'bp.count', { query: { $filter } })
+    ])
+
+    if (!list.ok) throw new Error(list.message)
+
+    const data: SalesBpPickerRow[] = list.data.value
+    return { data, rowCount: count.ok ? Number(count.data) : data.length, error: null as string | null }
+  } catch (err: any) {
+    logger.error(err, '[GET_DATA_TABLE_SALES_BPS_ERROR]:')
+    return {
+      data: [] as SalesBpPickerRow[],
+      rowCount: 0,
+      error: err instanceof Error ? err.message : 'Could not load business partners from SAP.'
+    }
+  }
+}
+
+export const getDataTableSalesBpsSvrClient = action
+  .use(authenticationMiddleware)
+  .use(tenantMiddleware)
+  .inputSchema(salesBpPickerParamsSchema)
+  .action(async ({ ctx, parsedInput }) => {
+    if (!canWriteSalesDocument(ctx.ability))
+      return { data: [] as SalesBpPickerRow[], rowCount: 0, error: 'You are not allowed to do this!' }
+    return getDataTableSalesBpsSvr(ctx.dbCode, parsedInput)
+  })
+
+//* what a sales document form fills in when a bp is picked or loaded
+export async function getBpDefaults(dbCode: string | null, cardCode?: string | null): Promise<BpDefaults | null> {
+  if (!dbCode || !cardCode) return null
+
+  const result = await sapFetch(dbCode, 'bp.get', {
+    params: { cardCode },
+    query: {
+      $select: `CardCode,CardName,Currency,SalesPersonCode,ContactPerson,BilltoDefault,ShipToDefault,PriceListNum,BPAddresses,ContactEmployees,${BP_STATUS_SELECT}`
+    }
+  })
+
+  if (!result.ok) {
+    logger.error({ cardCode, code: result.code, status: result.status }, `[GET_BP_DEFAULTS_ERROR]: ${result.message}`)
+    return null
+  }
+
+  const bp = result.data
+  const addresses = bp.BPAddresses ?? []
+
+  return {
+    CardCode: bp.CardCode,
+    CardName: bp.CardName,
+    Currency: bp.Currency ?? null,
+    SalesPersonCode: bp.SalesPersonCode ?? null,
+    ContactPerson: bp.ContactPerson ?? null,
+    BilltoDefault: bp.BilltoDefault ?? null,
+    ShipToDefault: bp.ShipToDefault ?? null,
+    PriceListNum: bp.PriceListNum ?? null,
+    contacts: bp.ContactEmployees ?? [],
+    billTo: addresses.filter((address) => address.AddressType === 'bo_BillTo'),
+    shipTo: addresses.filter((address) => address.AddressType === 'bo_ShipTo'),
+    status: {
+      Valid: bp.Valid,
+      Frozen: bp.Frozen,
+      ValidFrom: bp.ValidFrom ?? null,
+      ValidTo: bp.ValidTo ?? null,
+      ValidRemarks: bp.ValidRemarks ?? null,
+      FrozenFrom: bp.FrozenFrom ?? null,
+      FrozenTo: bp.FrozenTo ?? null,
+      FrozenRemarks: bp.FrozenRemarks ?? null
+    }
+  }
+}
+
+export const getBpDefaultsClient = action
+  .use(authenticationMiddleware)
+  .use(tenantMiddleware)
+  .inputSchema(z.object({ cardCode: z.string().trim().min(1) }))
+  .action(async ({ ctx, parsedInput }) => getBpDefaults(ctx.dbCode, parsedInput.cardCode))
+
+//! sap saves a sales document for an inactive bp as a draft, so a new one needs an active bp
+export async function checkBpActive(dbCode: string, cardCode: string, docDate: Date, actionTag: string) {
+  const result = await sapFetch(dbCode, 'bp.get', { params: { cardCode }, query: { $select: `CardCode,${BP_STATUS_SELECT}` } })
+
+  if (!result.ok) return toSapFailure(result, actionTag)
+
+  if (!getBpStatus(result.data, format(docDate, 'yyyy-MM-dd')).isActive) {
+    return { status: 400, error: true, message: `Business partner ${cardCode} is inactive in SAP on the posting date. Pick an active one.`, action: actionTag } // prettier-ignore
+  }
+
+  return null
+}

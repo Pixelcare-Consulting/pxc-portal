@@ -2,12 +2,15 @@ import { useEffect } from 'react'
 import { useAction } from 'next-safe-action/hooks'
 
 import { BusinessPartnerTableLookups, BusinessPartnerTableParams } from '@/schema/business-partner'
+import { DataTableParams } from '@/schema/data-table'
 import { SafeActionHook } from '@/types/safe-action'
+import { useServerTable } from '@/hooks/use-server-table'
 import {
   getBusinessPartnerAddressesClient,
   getBusinessPartnerContactsClient,
   getBusinessPartnerLookupsClient,
   getDataTableBusinessPartnersSvrClient,
+  getDataTableSalesBpsSvrClient,
   getStatesByCountryClient
 } from '@/actions/business-partner'
 
@@ -89,6 +92,11 @@ export function useDataTableBusinessPartnersSvr(
     data: result?.data ?? { data: [], rowCount: 0, error: null },
     error: { serverError: result.serverError, validationError: result.validationErrors }
   }
+}
+
+//* the bp picker on sales quotations and sales orders
+export function useDataTableSalesBpsSvr(params: DataTableParams, hook: SafeActionHook, isEnabled: boolean) {
+  return useServerTable(getDataTableSalesBpsSvrClient, params, hook, isEnabled)
 }
 
 export function useBusinessPartnerAddresses(code: string, dependencies?: any[]) {

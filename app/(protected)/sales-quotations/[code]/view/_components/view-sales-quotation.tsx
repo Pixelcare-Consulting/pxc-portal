@@ -16,7 +16,7 @@ import { DEFAULT_TAB } from '@/constants/common'
 import { handleTabChange } from '@/lib/event-handler'
 import CanView from '@/components/rbac/can-view'
 import { PERMISSIONS_ALLOWED_ACTIONS, PERMISSIONS_CODES } from '@/constants/permission'
-import { isQuotationEditable } from '@/constants/sales-quotation'
+import { isDocumentOpen } from '@/constants/sales-document'
 import SalesQuotationOverviewTab from './tabs/sales-quotation-overview-tab'
 import SalesQuotationLineItemsTab from './tabs/sales-quotation-line-items-tab'
 import SalesQuotationReportTab from './tabs/sales-quotation-report-tab'
@@ -89,7 +89,7 @@ export default function ViewSalesQuotation({
                 </DropdownMenuItem>
               </CanView>
 
-              {isQuotationEditable(quotation) && (
+              {isDocumentOpen(quotation) && (
                 <CanView subject={PERMISSIONS_CODES.SALES_QUOTATIONS} action={PERMISSIONS_ALLOWED_ACTIONS.EDIT}>
                   <DropdownMenuItem onClick={() => router.push(`/sales-quotations/${quotation.DocEntry}`)}>
                     <Icons.pencil /> Edit

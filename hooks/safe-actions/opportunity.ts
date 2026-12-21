@@ -9,7 +9,7 @@ import {
   getKanbanOpportunitiesSvrClient,
   getKanbanOpportunityColumnSvrClient
 } from '@/actions/opportunity'
-import { useServerTable } from '@/hooks/safe-actions/sales-quotation'
+import { useServerTable } from '@/hooks/use-server-table'
 import { useKanbanBoard } from '@/hooks/use-kanban-board'
 import { KanbanBoardParams } from '@/schema/kanban'
 
