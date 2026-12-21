@@ -1,6 +1,6 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
+import { useRouter } from 'nextjs-toploader/app'
 import { ColumnDef } from '@tanstack/react-table'
 
 import { OpportunityRow } from '@/actions/opportunity'

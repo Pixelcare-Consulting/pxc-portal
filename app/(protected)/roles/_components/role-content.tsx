@@ -1,6 +1,6 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
+import { useRouter } from 'nextjs-toploader/app'
 
 import { useDataTableRolesSvr } from '@/hooks/safe-actions/role'
 import { DataTable } from '@/components/data-table/data-table'

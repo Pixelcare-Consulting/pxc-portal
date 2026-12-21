@@ -1,6 +1,6 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
+import { useRouter } from 'nextjs-toploader/app'
 
 import Header from '@/components/header'
 import ContentWrapper from '@/components/content-wrapper'

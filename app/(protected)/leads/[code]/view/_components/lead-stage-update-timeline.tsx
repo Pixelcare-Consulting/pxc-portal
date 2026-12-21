@@ -1,7 +1,8 @@
 'use client'
 
 import { useMemo } from 'react'
-import { useRouter, useSearchParams } from 'next/navigation'
+import { useSearchParams } from 'next/navigation'
+import { useRouter } from 'nextjs-toploader/app'
 import { ColumnDef } from '@tanstack/react-table'
 
 import { Icons } from '@/components/icons'
