@@ -125,6 +125,9 @@ export function useFullCalendarController(options: UseFullCalendarControllerOpti
   //* soft deleted events are hidden until this is flipped, the where builder drops the deletedAt null check
   const [isShowDeleted, setIsShowDeleted] = useState(false)
 
+  //* cancelled events show until this is flipped off
+  const [isShowCancelled, setIsShowCancelled] = useState(true)
+
   //* a refetch still fires when the params are unchanged, e.g. right after a mutation
   const [refreshKey, setRefreshKey] = useState(0)
 
@@ -175,6 +178,7 @@ export function useFullCalendarController(options: UseFullCalendarControllerOpti
   }, [])
 
   const toggleShowDeleted = useCallback((next?: boolean) => setIsShowDeleted((prev) => next ?? !prev), [])
+  const toggleShowCancelled = useCallback((next?: boolean) => setIsShowCancelled((prev) => next ?? !prev), [])
 
   const refetch = useCallback(() => setRefreshKey((key) => key + 1), [])
 
@@ -183,8 +187,8 @@ export function useFullCalendarController(options: UseFullCalendarControllerOpti
   const window = useMemo(() => getCalendarWindow(view, selectedDate), [view, selectedDate])
 
   const params: CalendarEventParams = useMemo(
-    () => ({ start: window.start, end: window.end, globalFilter, columnFilters, isShowDeleted }),
-    [window.start, window.end, globalFilter, columnFilters, isShowDeleted]
+    () => ({ start: window.start, end: window.end, globalFilter, columnFilters, isShowDeleted, isShowCancelled }),
+    [window.start, window.end, globalFilter, columnFilters, isShowDeleted, isShowCancelled]
   )
 
   return {
@@ -214,6 +218,8 @@ export function useFullCalendarController(options: UseFullCalendarControllerOpti
     hasFilters,
     isShowDeleted,
     toggleShowDeleted,
+    isShowCancelled,
+    toggleShowCancelled,
     params,
     refreshKey,
     refetch

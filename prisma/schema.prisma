@@ -51,7 +51,8 @@ model User {
     updatedActivities              Activity[]                 @relation(name: "UpdatedActivities")
     deletedActivities              Activity[]                 @relation(name: "DeletedActivities")
     calendarEventParticipants      CalendarEventParticipant[]
-    settings                       Setting[]
+    cancelledCalendarEvents        CalendarEvent[]            @relation(name: "CancelledCalendarEvents")
+    settings                      Setting[]
 
     @@index([roleCode])
     @@index([deletedAt])
@@ -511,7 +512,7 @@ model Activity {
     sortDate          DateTime //* copy of the event start, for cursor paging
     assigneeCode      Int? //* task only, required for tasks
     priorityCode      String? //* task only
-    status            TaskStatus? //* task only
+    status            TaskStatus? //* an event is only open or cancelled, never done
     completedAt       DateTime?
     completedBy       Int?
 
@@ -559,6 +560,12 @@ model CalendarEvent {
     link        String?
     notes       String?
 
+    //* an activity's cancel lives here too, its only copy
+    isCancelled  Boolean   @default(false)
+    cancelReason String?
+    cancelledAt  DateTime?
+    cancelledBy  Int?
+
     createdAt DateTime  @default(now())
     updatedAt DateTime  @default(now()) @updatedAt
     deletedAt DateTime?
@@ -571,6 +578,8 @@ model CalendarEvent {
     lead         Lead?                      @relation(fields: [leadCode], references: [code], onUpdate: Cascade)
     participants CalendarEventParticipant[]
 
+    cancelledByUser User? @relation(name: "CancelledCalendarEvents", fields: [cancelledBy], references: [code], onUpdate: Cascade)
+
     //* set when an activity owns this event
     activity Activity?
 
@@ -578,6 +587,8 @@ model CalendarEvent {
     @@index([dbCode, deletedAt, startDate, endDate])
     @@index([typeCode])
     @@index([leadCode])
+    @@index([isCancelled])
+    @@index([cancelledBy])
 }
 
 //* internal users on an event

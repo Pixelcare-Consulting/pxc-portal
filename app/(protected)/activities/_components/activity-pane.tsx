@@ -24,9 +24,17 @@ import { cn } from '@/lib/utils'
 import { ACTIVITY_TYPE_OPTIONS } from '@/constants/activity'
 import { FILE_ATTACHMENT_MODULES } from '@/constants/file-attachment'
 import { PERMISSIONS_ALLOWED_ACTIONS, PERMISSIONS_CODES } from '@/constants/permission'
-import { deleteActivityClient, restoreActivityClient, updateActivityStatusClient } from '@/actions/activity'
+import CancelReasonModal from '@/components/cancel-reason-modal'
+import { logger } from '@/lib/logger'
+import {
+  cancelActivityClient,
+  completeActivityClient,
+  deleteActivityClient,
+  reopenActivityClient,
+  restoreActivityClient
+} from '@/actions/activity'
 import type { ActivityWithInclude } from '@/actions/activity'
-import type { TaskStatus } from '@/prisma/generated/client'
+import type { CancelReasonForm } from '@/schema/common'
 import { TaskStatusBadge } from './activity-list-item'
 
 type ActivityPaneProps = {
@@ -41,11 +49,7 @@ type ActivityPaneProps = {
   onChanged: () => void
 }
 
-const STATUS_MESSAGES: Record<TaskStatus, string> = {
-  OPEN: 'Reopening task...',
-  DONE: 'Marking task as done...',
-  CANCELLED: 'Cancelling task...'
-}
+type StatusResponse = { data?: { error: boolean; message: string } } | undefined
 
 export default function ActivityPane({
   activity,
@@ -58,25 +62,31 @@ export default function ActivityPane({
   onChanged
 }: ActivityPaneProps) {
   const canAssign = !!CanView({ subject: PERMISSIONS_CODES.ACTIVITIES, action: PERMISSIONS_ALLOWED_ACTIONS.ASSIGN, isReturnBoolean: true })
-  const canComplete = !!CanView({ subject: PERMISSIONS_CODES.ACTIVITIES, action: PERMISSIONS_ALLOWED_ACTIONS.COMPLETE, isReturnBoolean: true })
+  const canComplete = !!CanView({
+    subject: PERMISSIONS_CODES.ACTIVITIES,
+    action: PERMISSIONS_ALLOWED_ACTIONS.COMPLETE,
+    isReturnBoolean: true
+  })
   const canReopen = !!CanView({ subject: PERMISSIONS_CODES.ACTIVITIES, action: PERMISSIONS_ALLOWED_ACTIONS.REOPEN, isReturnBoolean: true })
   const canCancel = !!CanView({ subject: PERMISSIONS_CODES.ACTIVITIES, action: PERMISSIONS_ALLOWED_ACTIONS.CANCEL, isReturnBoolean: true })
 
-  const statusAction = useAction(updateActivityStatusClient)
+  const completeAction = useAction(completeActivityClient)
+  const cancelAction = useAction(cancelActivityClient)
+  const reopenAction = useAction(reopenActivityClient)
   const deleteAction = useAction(deleteActivityClient)
   const restoreAction = useAction(restoreActivityClient)
 
   const deleteConfirm = useConfirmAction<{ code: number; title: string }>()
+  const cancelConfirm = useConfirmAction<{ code: number; title: string }>()
+  const reopenConfirm = useConfirmAction<{ code: number; title: string }>()
 
-  const handleStatusChange = (status: TaskStatus) => {
-    if (!activity) return
-
-    toast.promise(statusAction.executeAsync({ code: activity.code, status }), {
-      loading: STATUS_MESSAGES[status],
+  const runStatusChange = (request: Promise<StatusResponse>, loading: string) => {
+    toast.promise(request, {
+      loading,
       success: (response) => {
         const result = response?.data
 
-        if (!response || !result) throw { message: 'Failed to update the task status!', unExpectedError: true }
+        if (!response || !result) throw { message: 'Failed to update the activity!', unExpectedError: true }
 
         if (!result.error) {
           onChanged()
@@ -88,6 +98,49 @@ export default function ActivityPane({
       error: (err: Error & { expectedError: boolean }) =>
         err?.expectedError ? err.message : 'Something went wrong! Please try again later.'
     })
+  }
+
+  const handleComplete = () => {
+    if (!activity) return
+    runStatusChange(completeAction.executeAsync({ code: activity.code }), 'Marking task as done...')
+  }
+
+  const handleConfirmCancel = async ({ reason }: CancelReasonForm) => {
+    if (!cancelConfirm.target) return
+
+    try {
+      const result = (await cancelAction.executeAsync({ code: cancelConfirm.target.code, reason }))?.data
+
+      if (!result) throw new Error('Failed to cancel the activity!')
+
+      //! keep the dialog open on an error so the reason is not lost, unless it changed in another tab
+      if (result.error) {
+        toast.error(result.message)
+
+        if (result.status === 409) {
+          cancelConfirm.close()
+          onChanged()
+        }
+
+        return
+      }
+
+      toast.success(result.message)
+      cancelConfirm.close()
+      onChanged()
+    } catch (err) {
+      logger.error(err, '[CANCEL_ACTIVITY_ERROR]:')
+      toast.error('Something went wrong! Please try again later.')
+    }
+  }
+
+  const handleConfirmReopen = () => {
+    if (!reopenConfirm.target) return
+
+    const { code } = reopenConfirm.target
+    reopenConfirm.close()
+
+    runStatusChange(reopenAction.executeAsync({ code }), 'Reopening...')
   }
 
   const handleConfirmDelete = () => {
@@ -161,7 +214,12 @@ export default function ActivityPane({
   const isTask = activity.type === 'TASK'
   const isDeleted = !!activity.deletedAt
   const isOpenTask = isTask && activity.status === 'OPEN'
-  const canChangeStatus = isTask && !isDeleted && (canAssign || activity.assigneeCode === currentUserCode)
+  const isCancelled = calendarEvent.isCancelled
+  const canMarkDone = isOpenTask && !isDeleted && canComplete && (canAssign || activity.assigneeCode === currentUserCode)
+  //* the action alone decides, no assignee rule
+  const isCancelShown = canCancel && !isDeleted && (isTask ? isOpenTask : !isCancelled)
+  const isReopenShown = canReopen && !isDeleted && (isTask ? !isOpenTask : isCancelled)
+  const statusTarget = { code: activity.code, title: activity.title }
   const isOverdue =
     isTask && !isDeleted && isTaskOverdue({ status: activity.status, dueDate: calendarEvent.startDate, isAllDay: calendarEvent.isAllDay })
   const typeLabel = ACTIVITY_TYPE_OPTIONS.find((option) => option.value === activity.type)?.label ?? activity.type
@@ -181,15 +239,15 @@ export default function ActivityPane({
           </h2>
 
           <div className='flex shrink-0 items-center gap-1.5'>
-            {isOpenTask && canChangeStatus && canComplete && (
+            {canMarkDone && (
               <TooltipWrapper label='Mark as done'>
-                <Button type='button' size='sm' onClick={() => handleStatusChange('DONE')} disabled={statusAction.isExecuting}>
+                <Button type='button' size='sm' onClick={handleComplete} disabled={completeAction.isExecuting}>
                   <Icons.check /> <span className='hidden @min-[900px]:inline'>Mark as done</span>
                 </Button>
               </TooltipWrapper>
             )}
 
-            {!isDeleted && (
+            {!isDeleted && !isCancelled && (
               <CanView subject={PERMISSIONS_CODES.ACTIVITIES} action={PERMISSIONS_ALLOWED_ACTIONS.EDIT}>
                 <TooltipWrapper label='Edit'>
                   <Button type='button' variant='outline' size='sm' onClick={() => onEdit(activity)}>
@@ -220,15 +278,15 @@ export default function ActivityPane({
                 </TooltipWrapper>
 
                 <DropdownMenuContent className='w-auto min-w-32' align='end'>
-                  {canChangeStatus && canReopen && activity.status !== 'OPEN' && (
-                    <DropdownMenuItem onClick={() => handleStatusChange('OPEN')}>
+                  {isReopenShown && (
+                    <DropdownMenuItem onClick={() => reopenConfirm.open(statusTarget)}>
                       <Icons.restore /> Reopen
                     </DropdownMenuItem>
                   )}
 
-                  {canChangeStatus && canCancel && activity.status === 'OPEN' && (
-                    <DropdownMenuItem onClick={() => handleStatusChange('CANCELLED')}>
-                      <Icons.ban /> Cancel task
+                  {isCancelShown && (
+                    <DropdownMenuItem onClick={() => cancelConfirm.open(statusTarget)}>
+                      <Icons.ban /> {isTask ? 'Cancel task' : 'Cancel event'}
                     </DropdownMenuItem>
                   )}
 
@@ -255,7 +313,10 @@ export default function ActivityPane({
               {isOverdue && <Badge variant='destructive'>Overdue</Badge>}
             </>
           ) : (
-            <Badge variant={toBadgeVariant(calendarEvent.type.color)}>{calendarEvent.type.name}</Badge>
+            <>
+              <Badge variant={toBadgeVariant(calendarEvent.type.color)}>{calendarEvent.type.name}</Badge>
+              {isCancelled && <Badge variant='red'>Cancelled</Badge>}
+            </>
           )}
           {isDeleted && <Badge variant='destructive'>Deleted by {activity.deletedByUser?.name ?? 'unknown'}</Badge>}
         </div>
@@ -292,6 +353,24 @@ export default function ActivityPane({
       {/* //* only the middle scrolls */}
       <div className='min-h-0 flex-1 overflow-y-auto p-4'>
         <div className='flex flex-col gap-4'>
+          {isCancelled && (
+            <div className='flex min-w-0 flex-col gap-1 rounded-md border border-red-200 bg-red-50 p-3 dark:border-red-900/60 dark:bg-red-950/40'>
+              <span className='text-xs font-medium text-red-600 dark:text-red-400'>Cancel Reason</span>
+              <p className='text-sm font-semibold wrap-break-word whitespace-pre-line'>{calendarEvent.cancelReason}</p>
+              <span className='text-muted-foreground text-xs'>
+                by <span className='text-foreground font-semibold'>{calendarEvent.cancelledByUser?.name ?? 'unknown'}</span>
+                {calendarEvent.cancelledAt && (
+                  <>
+                    ,{' '}
+                    <span className='text-foreground font-semibold'>
+                      <RelativeDate value={calendarEvent.cancelledAt} />
+                    </span>
+                  </>
+                )}
+              </span>
+            </div>
+          )}
+
           <div className='grid grid-cols-2 gap-4 @max-[640px]:grid-cols-1'>
             <div className='flex min-w-0 flex-col gap-1'>
               <span className='text-muted-foreground text-xs font-medium'>{isTask ? 'Due' : 'When'}</span>
@@ -397,6 +476,24 @@ export default function ActivityPane({
         onConfirm={handleConfirmDelete}
         onConfirmText='Delete'
         onCancel={deleteConfirm.close}
+      />
+
+      <CancelReasonModal
+        isOpen={cancelConfirm.isOpen}
+        title={isTask ? 'Cancel Task' : 'Cancel Event'}
+        description={cancelConfirm.target?.title ? `Say why "${cancelConfirm.target.title}" is being cancelled.` : undefined}
+        isExecuting={cancelAction.isExecuting}
+        onConfirm={handleConfirmCancel}
+        onClose={cancelConfirm.close}
+      />
+
+      <AlertModal
+        isOpen={reopenConfirm.isOpen}
+        title={isTask ? 'Reopen Task' : 'Reopen Event'}
+        description={`Reopen "${reopenConfirm.target?.title ?? ''}"?${isCancelled ? ' Its cancel reason will be cleared.' : ''}`}
+        onConfirm={handleConfirmReopen}
+        onConfirmText='Reopen'
+        onCancel={reopenConfirm.close}
       />
     </div>
   )

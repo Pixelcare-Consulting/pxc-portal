@@ -69,8 +69,9 @@ export function FullCalendarMonthEventBadge({
       ? cn('bg-card text-foreground flex h-6.5 w-full items-center justify-between gap-1.5 truncate rounded-md border px-2 text-xs', MULTI_DAY_POSITION_CLASSES[position || 'none'], className) // prettier-ignore
       : getEventBadgeClassName(
           event.color,
-          cn('select-none', event.isDeleted || event.isLocked ? 'cursor-default' : 'cursor-grab', MULTI_DAY_POSITION_CLASSES[position || 'none'], className), // prettier-ignore
-          event.isDeleted
+          cn('select-none', event.isDeleted || event.isLocked || event.isCancelled ? 'cursor-default' : 'cursor-grab', MULTI_DAY_POSITION_CLASSES[position || 'none'], className), // prettier-ignore
+          event.isDeleted,
+          event.isCancelled
         )
 
   const marginClass = {
@@ -82,7 +83,8 @@ export function FullCalendarMonthEventBadge({
 
   //! the day view banner shows one column, there is nowhere to drag an edge to
   //! no resize handler means nothing can be saved, so the grips stay off
-  const isEdgeResizable = !event.isDeleted && !event.isLocked && !eventCurrentDay && !eventTotalDays && !!onEventResize
+  const isEdgeResizable =
+    !event.isDeleted && !event.isLocked && !event.isCancelled && !eventCurrentDay && !eventTotalDays && !!onEventResize
 
   //* a grip only where the bar actually terminates, a middle segment gets neither
   const hasStartHandle = isEdgeResizable && ['first', 'none'].includes(position)

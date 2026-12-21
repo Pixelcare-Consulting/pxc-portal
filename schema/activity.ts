@@ -5,10 +5,10 @@ import { dataTableParamsSchema } from '@/schema/data-table'
 import { optionalText } from '@/schema/business-partner'
 import { richTextSchema } from '@/schema/rich-text'
 
-const TASK_STATUSES = ['OPEN', 'DONE', 'CANCELLED'] as const
-
 //* an empty input sends '', the action stores null
-export const optionalLink = z.union([z.literal(''), z.url({ protocol: /^https?$/, error: 'Enter a valid link, like https://example.com' })]).nullish()
+export const optionalLink = z
+  .union([z.literal(''), z.url({ protocol: /^https?$/, error: 'Enter a valid link, like https://example.com' })])
+  .nullish()
 
 const activityBaseSchema = z.object({
   code: z.number().nullish(),
@@ -44,8 +44,6 @@ export const activityFormSchema = z.discriminatedUnion('type', [taskFormSchema, 
   }
 })
 
-export const activityStatusSchema = z.object({ code: z.number(), status: z.enum(TASK_STATUSES) })
-
 export const activityCodeSchema = z.object({ code: z.number() })
 
 //* filters arrive in the data table shape, so the toolbar filters are reused
@@ -59,5 +57,4 @@ export const activitiesPageSchema = z.object({
 
 export type ActivityForm = z.infer<typeof activityFormSchema>
 export type ActivityFormInput = z.input<typeof activityFormSchema>
-export type ActivityStatusInput = z.infer<typeof activityStatusSchema>
 export type ActivitiesPageInput = z.infer<typeof activitiesPageSchema>

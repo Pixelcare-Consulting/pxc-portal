@@ -72,7 +72,9 @@ export default function ActivityFormFields({ setup, activity, isLoading }: Activ
               name='opportunityCode'
               label='Opportunity'
               placeholder='Click to pick an opportunity'
-              description={isOpportunityLocked ? 'An activity stays on the opportunity it was logged on' : 'Leave blank for a general activity'}
+              description={
+                isOpportunityLocked ? 'An activity stays on the opportunity it was logged on' : 'Leave blank for a general activity'
+              }
               isWithAddon
               extendedProps={{
                 inputGroupInputProps: {

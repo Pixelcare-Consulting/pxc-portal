@@ -1,5 +1,4 @@
 import type { ActivityType, TaskStatus } from '@/prisma/generated/client'
-import { PERMISSIONS_ALLOWED_ACTIONS } from '@/constants/permission'
 
 export const ACTIVITY_PAGE_SIZE = 10
 export const ACTIVITY_AVATAR_MAX = 4
@@ -24,12 +23,11 @@ export const TASK_STATUS_OPTIONS: { value: TaskStatus; label: string }[] = [
   { value: 'CANCELLED', label: 'Cancelled' }
 ]
 
-//* the permission action each status change needs
-export const TASK_STATUS_ACTIONS: Record<TaskStatus, string> = {
-  DONE: PERMISSIONS_ALLOWED_ACTIONS.COMPLETE,
-  OPEN: PERMISSIONS_ALLOWED_ACTIONS.REOPEN,
-  CANCELLED: PERMISSIONS_ALLOWED_ACTIONS.CANCEL
-}
+//* a cancelled event or activity can't change until reopened
+export const CANCELLED_LOCKED_MESSAGE = 'Cancelled, reopen it first'
+
+//* reopen clears every cancel field
+export const REOPENED_EVENT_DATA = { isCancelled: false, cancelReason: null, cancelledAt: null, cancelledBy: null } as const
 
 //* overdue is worked out from the due time, so it filters as yes or no
 export const ACTIVITY_OVERDUE_FILTER_ID = 'isOverdue'

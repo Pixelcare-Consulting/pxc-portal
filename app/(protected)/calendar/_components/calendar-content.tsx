@@ -17,6 +17,9 @@ import { FullCalendarLegends } from '@/components/full-calendar/header/full-cale
 import { FullCalendarRefreshButton } from '@/components/full-calendar/header/full-calendar-refresh-button'
 import { FullCalendarShowDeletedToggle } from '@/components/full-calendar/header/full-calendar-show-deleted-toggle'
 import { FullCalendarExportButton } from '@/components/full-calendar/header/full-calendar-export-button'
+import { FullCalendarShowCancelledToggle } from '@/components/full-calendar/header/full-calendar-show-cancelled-toggle'
+import CancelReasonModal from '@/components/cancel-reason-modal'
+import type { CancelReasonForm } from '@/schema/common'
 import { AbilityContext } from '@/contexts/ability'
 import { PERMISSIONS_ALLOWED_ACTIONS, PERMISSIONS_CODES } from '@/constants/permission'
 import { useConfirmAction } from '@/hooks/use-confirm-action'
@@ -31,6 +34,8 @@ import {
   upsertCalendarEventClient,
   deleteCalendarEventClient,
   restoreCalendarEventClient,
+  cancelCalendarEventClient,
+  reopenCalendarEventClient,
   CalendarEventWithInclude
 } from '@/actions/calendar-event'
 import { FullCalendarEvent } from '@/types/full-calendar'
@@ -57,7 +62,9 @@ export default function CalendarContent() {
       canEdit: ability.can(PERMISSIONS_ALLOWED_ACTIONS.EDIT, PERMISSIONS_CODES.CALENDAR),
       canDelete: ability.can(PERMISSIONS_ALLOWED_ACTIONS.DELETE, PERMISSIONS_CODES.CALENDAR),
       canRestore: ability.can(PERMISSIONS_ALLOWED_ACTIONS.RESTORE, PERMISSIONS_CODES.CALENDAR),
-      canView: ability.can(PERMISSIONS_ALLOWED_ACTIONS.VIEW, PERMISSIONS_CODES.CALENDAR)
+      canView: ability.can(PERMISSIONS_ALLOWED_ACTIONS.VIEW, PERMISSIONS_CODES.CALENDAR),
+      canCancel: ability.can(PERMISSIONS_ALLOWED_ACTIONS.CANCEL, PERMISSIONS_CODES.CALENDAR),
+      canReopen: ability.can(PERMISSIONS_ALLOWED_ACTIONS.REOPEN, PERMISSIONS_CODES.CALENDAR)
     }),
     [ability]
   )
@@ -79,10 +86,14 @@ export default function CalendarContent() {
   const moveConfirm = useConfirmAction<PendingMove>()
   const deleteConfirm = useConfirmAction<FullCalendarEvent<CalendarEventWithInclude>>()
   const restoreConfirm = useConfirmAction<FullCalendarEvent<CalendarEventWithInclude>>()
+  const cancelConfirm = useConfirmAction<FullCalendarEvent<CalendarEventWithInclude>>()
+  const reopenConfirm = useConfirmAction<FullCalendarEvent<CalendarEventWithInclude>>()
 
   const upsertAction = useAction(upsertCalendarEventClient)
   const deleteAction = useAction(deleteCalendarEventClient)
   const restoreAction = useAction(restoreCalendarEventClient)
+  const cancelAction = useAction(cancelCalendarEventClient)
+  const reopenAction = useAction(reopenCalendarEventClient)
 
   const { formEventCode, isFormOpen, openForm, closeForm, openEventDetails } = calendar
 
@@ -99,7 +110,7 @@ export default function CalendarContent() {
 
   //! the url can ask for any form, the rights decide if it opens
   const isCreateOpen = permissions.canCreate && isFormOpen && formEventCode === null
-  const isEditOpen = permissions.canEdit && !!editEvent && !editEvent.activity
+  const isEditOpen = permissions.canEdit && !!editEvent && !editEvent.activity && !editEvent.isCancelled
   const isFormAllowed = formEventCode === null ? permissions.canCreate : permissions.canEdit
 
   //* a form the user may not open drops its param
@@ -107,9 +118,9 @@ export default function CalendarContent() {
     if (isFormOpen && !isFormAllowed) closeForm()
   }, [isFormOpen, isFormAllowed, closeForm])
 
-  //* an activity's event never opens the form, its details open instead
+  //* an activity's or a cancelled event never opens the form, its details open instead
   useEffect(() => {
-    if (editEvent?.activity) openEventDetails(editEvent.code)
+    if (editEvent?.activity || editEvent?.isCancelled) openEventDetails(editEvent.code)
   }, [editEvent, openEventDetails])
 
   const openCreate = (hint: CalendarEventFormHint) => {
@@ -154,6 +165,9 @@ export default function CalendarContent() {
 
       if (result?.data?.error) {
         toast.error(result.data.message)
+
+        //* it changed in another tab, show what it is now
+        if (result.data.status === 409) calendar.refetch()
         return
       }
 
@@ -209,6 +223,58 @@ export default function CalendarContent() {
     }
   }
 
+  const handleConfirmCancel = async ({ reason }: CancelReasonForm) => {
+    if (!cancelConfirm.target?.data) return
+
+    try {
+      const result = (await cancelAction.executeAsync({ code: cancelConfirm.target.data.code, reason }))?.data
+
+      if (!result) throw new Error('Failed to cancel the event!')
+
+      //! keep the dialog open on an error so the reason is not lost, unless it changed in another tab
+      if (result.error) {
+        toast.error(result.message)
+
+        if (result.status === 409) {
+          cancelConfirm.close()
+          calendar.refetch()
+        }
+
+        return
+      }
+
+      toast.success(result.message)
+      cancelConfirm.close()
+      calendar.refetch()
+    } catch (err) {
+      logger.error(err, '[CANCEL_CALENDAR_EVENT_ERROR]:')
+      toast.error('Something went wrong!')
+    }
+  }
+
+  const handleConfirmReopen = async () => {
+    const target = reopenConfirm.target
+    reopenConfirm.close()
+
+    if (!target?.data) return
+
+    try {
+      const result = await reopenAction.executeAsync({ code: target.data.code })
+
+      if (result?.data?.error) {
+        toast.error(result.data.message)
+        if (result.data.status === 409) calendar.refetch()
+        return
+      }
+
+      toast.success(result?.data?.message ?? 'Event reopened successfully!')
+      calendar.refetch()
+    } catch (err) {
+      logger.error(err, '[REOPEN_CALENDAR_EVENT_ERROR]:')
+      toast.error('Something went wrong!')
+    }
+  }
+
   //! the loaded window only, the calendar never holds more than the dates on screen
   const handleExport = () => {
     exportToExcel({
@@ -226,7 +292,8 @@ export default function CalendarContent() {
         'Link',
         'Notes',
         'Source',
-        'Status'
+        'Status',
+        'Cancel Reason'
       ],
       rows: data.map((row) => [
         row.title,
@@ -240,7 +307,8 @@ export default function CalendarContent() {
         row.link ?? '',
         row.notes ?? '',
         row.activity ? 'Activity' : 'Calendar',
-        row.deletedAt ? 'Deleted' : 'Active'
+        row.deletedAt ? 'Deleted' : row.isCancelled ? 'Cancelled' : 'Active',
+        row.cancelReason ?? ''
       ])
     })
   }
@@ -263,6 +331,11 @@ export default function CalendarContent() {
         headerActions={
           <>
             <FullCalendarRefreshButton onRefresh={calendar.refetch} isLoading={isLoading} />
+            <FullCalendarShowCancelledToggle
+              isShowCancelled={calendar.isShowCancelled}
+              onToggle={calendar.toggleShowCancelled}
+              isLoading={isLoading}
+            />
             {permissions.canRestore && (
               <FullCalendarShowDeletedToggle
                 isShowDeleted={calendar.isShowDeleted}
@@ -289,6 +362,8 @@ export default function CalendarContent() {
         onEventResize={(event, startDate, endDate) => moveConfirm.open({ event, startDate, endDate, isAllDay: !!event.isAllDay, kind: 'resize' })} // prettier-ignore
         onEventDelete={(event) => deleteConfirm.open(event)}
         onEventRestore={(event) => restoreConfirm.open(event)}
+        onEventCancel={(event) => cancelConfirm.open(event)}
+        onEventReopen={(event) => reopenConfirm.open(event)}
         renderEventDetailsFooter={(event) => <CalendarEventDetails calendarEvent={event.data} canViewActivity={canViewActivity} />}
       />
 
@@ -327,6 +402,24 @@ export default function CalendarContent() {
         onConfirm={handleConfirmRestore}
         onConfirmText='Confirm'
         onCancel={restoreConfirm.close}
+      />
+
+      <CancelReasonModal
+        isOpen={cancelConfirm.isOpen}
+        title='Cancel this event?'
+        description={`Say why "${cancelConfirm.target?.title ?? ''}" is being cancelled.`}
+        isExecuting={cancelAction.isExecuting}
+        onConfirm={handleConfirmCancel}
+        onClose={cancelConfirm.close}
+      />
+
+      <AlertModal
+        isOpen={reopenConfirm.isOpen}
+        title='Reopen this event?'
+        description={`"${reopenConfirm.target?.title ?? ''}" will be back on, and its cancel reason cleared.`}
+        onConfirm={handleConfirmReopen}
+        onConfirmText='Reopen'
+        onCancel={reopenConfirm.close}
       />
     </>
   )

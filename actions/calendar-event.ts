@@ -12,8 +12,9 @@ import { PModels } from '@/types/prisma'
 import { Prisma } from '@/prisma/generated/client'
 import { calendarEventParamsSchema, CalendarEventParams } from '@/schema/full-calendar-params'
 import { calendarEventCodeSchema, calendarEventFormSchema } from '@/schema/calendar-event'
+import { cancelRecordSchema } from '@/schema/common'
 import { PERMISSIONS_ALLOWED_ACTIONS, PERMISSIONS_CODES } from '@/constants/permission'
-import { CALENDAR_EVENT_TYPE_CODES } from '@/constants/activity'
+import { CALENDAR_EVENT_TYPE_CODES, CANCELLED_LOCKED_MESSAGE, REOPENED_EVENT_DATA } from '@/constants/activity'
 
 const CALENDAR_EVENT_USER_SELECT = { code: true, name: true, image: true, isActive: true, deletedAt: true } satisfies Prisma.UserSelect
 
@@ -21,6 +22,7 @@ const COMMON_CALENDAR_EVENT_INCLUDE = {
   type: { select: { code: true, name: true, color: true, isActive: true, deletedAt: true } },
   lead: { select: { code: true, name: true } },
   participants: { include: { user: { select: CALENDAR_EVENT_USER_SELECT } }, orderBy: { user: { name: 'asc' } } },
+  cancelledByUser: { select: { code: true, name: true } },
   activity: {
     select: {
       code: true,
@@ -38,11 +40,14 @@ const COMMON_CALENDAR_EVENT_INCLUDE = {
 export type CalendarEventWithInclude = Prisma.CalendarEventGetPayload<{ include: typeof COMMON_CALENDAR_EVENT_INCLUDE }>
 
 const NOT_ALLOWED_MESSAGE = 'You are not allowed to do this!'
+const CHANGED_MESSAGE = 'It changed meanwhile, refresh and try again!'
+
+class StatusChangedError extends Error {}
 
 const getLockedMessage = (title: string) => `Managed by activity "${title}", edit it from Activities.`
 
 export async function getCalendarEventsSvr(dbCode: string, viewer: ActivityViewer, params: CalendarEventParams) {
-  const { start, end, globalFilter, columnFilters = [], isShowDeleted } = params
+  const { start, end, globalFilter, columnFilters = [], isShowDeleted, isShowCancelled } = params
 
   const modelName: keyof PModels = 'CalendarEvent'
 
@@ -56,6 +61,9 @@ export async function getCalendarEventsSvr(dbCode: string, viewer: ActivityViewe
 
   //! visibility sits in AND, the global filter brings its own OR
   const filters: Prisma.CalendarEventWhereInput[] = [getCalendarEventVisibilityWhere(viewer)]
+
+  //* cancelled events show unless the toggle hides them
+  if (isShowCancelled === false) filters.push({ isCancelled: false })
 
   if (globalFilter) {
     filters.push(
@@ -163,6 +171,9 @@ export const upsertCalendarEventClient = action
       //! an activity's event changes only through its activity
       if (existing?.activity) return { status: 403, error: true, message: getLockedMessage(existing.activity.title), action: actionTag }
 
+      //* covers move and resize too, both save through here
+      if (existing?.isCancelled) return { status: 409, error: true, message: CANCELLED_LOCKED_MESSAGE, action: actionTag }
+
       //* an unchanged type stays valid even when it was deactivated since
       const isTypeUnchanged = existing?.typeCode === typeCode
       const type = await db.refCalendarEventType.findFirst({
@@ -202,8 +213,14 @@ export const upsertCalendarEventClient = action
       }
 
       const calendarEvent = await db.$transaction(async (tx) => {
+        //! guarded, a cancel that lands after the check above rolls this save back
+        if (existing) {
+          const guarded = await tx.calendarEvent.updateMany({ where: { code: existing.code, isCancelled: false }, data })
+          if (guarded.count === 0) throw new StatusChangedError()
+        }
+
         const saved = existing
-          ? await tx.calendarEvent.update({ where: { code: existing.code }, data })
+          ? await tx.calendarEvent.findUniqueOrThrow({ where: { code: existing.code } })
           : await tx.calendarEvent.create({ data: { ...data, dbCode, createdBy: userCode } })
 
         await tx.calendarEventParticipant.deleteMany({ where: { calendarEventCode: saved.code } })
@@ -225,6 +242,8 @@ export const upsertCalendarEventClient = action
         data: { calendarEvent }
       }
     } catch (err: any) {
+      if (err instanceof StatusChangedError) return { status: 409, error: true, message: CANCELLED_LOCKED_MESSAGE, action: actionTag }
+
       logger.error(err, `[${actionTag}_ERROR]:`)
       return { status: 500, error: true, message: err instanceof Error ? err.message : 'Something went wrong!', action: actionTag }
     }
@@ -258,6 +277,89 @@ export const deleteCalendarEventClient = action
       await db.calendarEvent.update({ where: { code: calendarEvent.code }, data: { deletedAt: new Date(), deletedBy: userCode } })
 
       return { status: 200, error: false, message: 'Event deleted successfully!', action: actionTag }
+    } catch (err: any) {
+      logger.error(err, `[${actionTag}_ERROR]:`)
+      return { status: 500, error: true, message: err instanceof Error ? err.message : 'Something went wrong!', action: actionTag }
+    }
+  })
+
+export const cancelCalendarEventClient = action
+  .use(authenticationMiddleware)
+  .use(tenantMiddleware)
+  .inputSchema(cancelRecordSchema)
+  .action(async ({ ctx, parsedInput }) => {
+    const { dbCode, userCode, ability } = ctx
+    const actionTag = 'CANCEL_CALENDAR_EVENT'
+
+    if (!ability?.can(PERMISSIONS_ALLOWED_ACTIONS.CANCEL, PERMISSIONS_CODES.CALENDAR)) {
+      return { status: 403, error: true, message: NOT_ALLOWED_MESSAGE, action: actionTag }
+    }
+
+    try {
+      const calendarEvent = await db.calendarEvent.findFirst({
+        where: { code: parsedInput.code, dbCode, deletedAt: null, AND: [getCalendarEventVisibilityWhere(ctx)] },
+        include: { activity: { select: { title: true } } }
+      })
+
+      if (!calendarEvent) return { status: 404, error: true, message: 'Event not found!', action: actionTag }
+
+      //! an activity's event is cancelled from activities
+      if (calendarEvent.activity) {
+        return { status: 403, error: true, message: getLockedMessage(calendarEvent.activity.title), action: actionTag }
+      }
+
+      if (calendarEvent.isCancelled) return { status: 409, error: true, message: 'Already cancelled', action: actionTag }
+
+      //* guarded on the flag read, a racing tab gets 409
+      const cancelled = await db.calendarEvent.updateMany({
+        where: { code: calendarEvent.code, isCancelled: false },
+        data: { isCancelled: true, cancelReason: parsedInput.reason, cancelledAt: new Date(), cancelledBy: userCode, updatedBy: userCode }
+      })
+
+      if (cancelled.count === 0) return { status: 409, error: true, message: CHANGED_MESSAGE, action: actionTag }
+
+      return { status: 200, error: false, message: 'Event cancelled successfully!', action: actionTag }
+    } catch (err: any) {
+      logger.error(err, `[${actionTag}_ERROR]:`)
+      return { status: 500, error: true, message: err instanceof Error ? err.message : 'Something went wrong!', action: actionTag }
+    }
+  })
+
+export const reopenCalendarEventClient = action
+  .use(authenticationMiddleware)
+  .use(tenantMiddleware)
+  .inputSchema(calendarEventCodeSchema)
+  .action(async ({ ctx, parsedInput }) => {
+    const { dbCode, userCode, ability } = ctx
+    const actionTag = 'REOPEN_CALENDAR_EVENT'
+
+    if (!ability?.can(PERMISSIONS_ALLOWED_ACTIONS.REOPEN, PERMISSIONS_CODES.CALENDAR)) {
+      return { status: 403, error: true, message: NOT_ALLOWED_MESSAGE, action: actionTag }
+    }
+
+    try {
+      const calendarEvent = await db.calendarEvent.findFirst({
+        where: { code: parsedInput.code, dbCode, deletedAt: null, AND: [getCalendarEventVisibilityWhere(ctx)] },
+        include: { activity: { select: { title: true } } }
+      })
+
+      if (!calendarEvent) return { status: 404, error: true, message: 'Event not found!', action: actionTag }
+
+      //! an activity's event is reopened only from activities
+      if (calendarEvent.activity) {
+        return { status: 403, error: true, message: getLockedMessage(calendarEvent.activity.title), action: actionTag }
+      }
+
+      if (!calendarEvent.isCancelled) return { status: 409, error: true, message: 'Already open', action: actionTag }
+
+      const reopened = await db.calendarEvent.updateMany({
+        where: { code: calendarEvent.code, isCancelled: true },
+        data: { ...REOPENED_EVENT_DATA, updatedBy: userCode }
+      })
+
+      if (reopened.count === 0) return { status: 409, error: true, message: CHANGED_MESSAGE, action: actionTag }
+
+      return { status: 200, error: false, message: 'Event reopened successfully!', action: actionTag }
     } catch (err: any) {
       logger.error(err, `[${actionTag}_ERROR]:`)
       return { status: 500, error: true, message: err instanceof Error ? err.message : 'Something went wrong!', action: actionTag }

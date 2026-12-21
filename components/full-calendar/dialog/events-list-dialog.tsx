@@ -10,7 +10,7 @@ import { TooltipWrapper } from '@/components/tooltip-wrapper'
 import { cn } from '@/lib/utils'
 import { Icons } from '@/components/icons'
 import { formatTime } from '@/lib/full-calendar'
-import { getEventBulletClassName, getEventCellClassName } from '@/lib/full-calendar-color'
+import { CANCELLED_EVENT_CLASS, getEventBulletClassName, getEventCellClassName } from '@/lib/full-calendar-color'
 import { FullCalendarEvent } from '@/types/full-calendar'
 import { useFullCalendar } from '@/hooks/full-calendar/use-full-calendar'
 import { EventDetailsTrigger } from './event-details-dialog'
@@ -62,13 +62,20 @@ export function EventListDialog({ date, events, maxVisibleEvents = 3, children }
                 className={cn(
                   'w-full cursor-pointer rounded-md border p-2 text-left transition-colors',
                   badgeVariant === 'colored'
-                    ? getEventCellClassName(event.color, 'hover:brightness-95', event.isDeleted)
-                    : cn('hover:bg-accent', event.isDeleted && 'decoration-destructive line-through decoration-2 opacity-60')
+                    ? getEventCellClassName(event.color, 'hover:brightness-95', event.isDeleted, event.isCancelled)
+                    : cn(
+                        'hover:bg-accent',
+                        event.isCancelled && CANCELLED_EVENT_CLASS,
+                        event.isDeleted && 'decoration-destructive line-through decoration-2 opacity-60'
+                      )
                 )}
               >
                 <div className='flex w-full items-center gap-2'>
                   {badgeVariant === 'dot' && (
-                    <span aria-hidden='true' className={getEventBulletClassName(event.color, undefined, event.isDeleted)} />
+                    <span
+                      aria-hidden='true'
+                      className={getEventBulletClassName(event.color, undefined, event.isDeleted, event.isCancelled)}
+                    />
                   )}
 
                   {event.isLocked && <Icons.lock aria-label='Locked' className='size-3.5 shrink-0' />}

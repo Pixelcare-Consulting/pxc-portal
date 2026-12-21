@@ -24,6 +24,8 @@ export type FullCalendarEvent<TData = unknown> = {
   isDeleted?: boolean
   //* owned elsewhere, it keeps its color but nothing can change it here
   isLocked?: boolean
+  //* keeps its color but fades, struck through, and stops being draggable
+  isCancelled?: boolean
   data?: TData
 }
 
@@ -51,4 +53,6 @@ export type FullCalendarPermissions = {
   canDelete?: boolean
   canRestore?: boolean
   canView?: boolean
+  canCancel?: boolean
+  canReopen?: boolean
 }

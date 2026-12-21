@@ -39,7 +39,7 @@ export function FullCalendarEventBlock({ event, className }: FullCalendarEventBl
           className
         )
       : //* border-card punches the seam through to the surface, so two blocks never share an edge
-        getEventBlockClassName(event.color, cn('border-card h-full select-none', shadowClass, shortBlockClass, className), event.isDeleted)
+        getEventBlockClassName(event.color, cn('border-card h-full select-none', shadowClass, shortBlockClass, className), event.isDeleted, event.isCancelled) // prettier-ignore
 
   return (
     <ResizableEvent event={event}>

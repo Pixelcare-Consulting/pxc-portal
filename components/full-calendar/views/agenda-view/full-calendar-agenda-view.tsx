@@ -1,11 +1,11 @@
-import { format, parseISO } from 'date-fns'
+import { format, isEqual, parseISO } from 'date-fns'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Command, CommandEmpty, CommandGroup, CommandItem, CommandList } from '@/components/ui/command'
 
 import { cn, titleCase } from '@/lib/utils'
 import { Icons } from '@/components/icons'
 import { formatTime, getEventsForMonth, getFirstLetters } from '@/lib/full-calendar'
-import { getEventBulletClassName, getEventCellClassName } from '@/lib/full-calendar-color'
+import { CANCELLED_EVENT_CLASS, getEventBulletClassName, getEventCellClassName } from '@/lib/full-calendar-color'
 import { useFullCalendar } from '@/hooks/full-calendar/use-full-calendar'
 import { TooltipWrapper } from '@/components/tooltip-wrapper'
 import { EventDetailsTrigger } from '../../dialog/event-details-dialog'
@@ -45,8 +45,12 @@ export function FullCalendarAgendaView() {
                   //! cmdk marks the keyboard highlighted row
                   'data-[selected=true]:ring-ring/40 data-[selected=true]:ring-1',
                   badgeVariant === 'colored'
-                    ? getEventCellClassName(event.color, 'hover:brightness-95', event.isDeleted)
-                    : cn('hover:bg-accent', event.isDeleted && 'decoration-destructive line-through decoration-2 opacity-60')
+                    ? getEventCellClassName(event.color, 'hover:brightness-95', event.isDeleted, event.isCancelled)
+                    : cn(
+                        'hover:bg-accent',
+                        event.isCancelled && CANCELLED_EVENT_CLASS,
+                        event.isDeleted && 'decoration-destructive line-through decoration-2 opacity-60'
+                      )
                 )}
               >
                 {/* //* one element for the trigger, a custom slot can return anything */}
@@ -98,8 +102,13 @@ export function FullCalendarAgendaView() {
                           ) : agendaModeGroupBy === 'date' ? (
                             <>
                               <p className='text-sm'>{formatTime(event.startDate, use24HourFormat)}</p>
-                              <span className='text-muted-foreground'>-</span>
-                              <p className='text-sm'>{formatTime(event.endDate, use24HourFormat)}</p>
+                              {/* //* same start and end shows one time */}
+                              {!isEqual(parseISO(event.startDate), parseISO(event.endDate)) && (
+                                <>
+                                  <span className='text-muted-foreground'>-</span>
+                                  <p className='text-sm'>{formatTime(event.endDate, use24HourFormat)}</p>
+                                </>
+                              )}
                             </>
                           ) : (
                             <>

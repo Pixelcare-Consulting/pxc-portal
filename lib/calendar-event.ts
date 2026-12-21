@@ -21,6 +21,7 @@ export function toFullCalendarEvents(rows: CalendarEventWithInclude[]): FullCale
     typeName: row.type?.name,
     isDeleted: !!row.deletedAt,
     isLocked: !!row.activity,
+    isCancelled: row.isCancelled,
     data: row
   }))
 }

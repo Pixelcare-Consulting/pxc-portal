@@ -7,7 +7,8 @@ export const calendarEventParamsSchema = z.object({
   end: z.date(),
   globalFilter: z.string().optional(),
   columnFilters: z.array(z.object({ id: z.string(), value: z.unknown() })).optional(),
-  isShowDeleted: z.boolean().optional()
+  isShowDeleted: z.boolean().optional(),
+  isShowCancelled: z.boolean().optional() //* blank shows them
 })
 
 export type CalendarEventParams = z.infer<typeof calendarEventParamsSchema>

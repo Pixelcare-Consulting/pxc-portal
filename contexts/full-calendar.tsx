@@ -16,6 +16,9 @@ export type FullCalendarCallbacks<TData = unknown> = {
   onEventDelete?: (event: FullCalendarEvent<TData>) => void
   //* only ever fired for a soft deleted event, it brings the row back
   onEventRestore?: (event: FullCalendarEvent<TData>) => void
+  //* only fired for an unlocked event, cancel for a live one and reopen for a cancelled one
+  onEventCancel?: (event: FullCalendarEvent<TData>) => void
+  onEventReopen?: (event: FullCalendarEvent<TData>) => void
 }
 
 //* the controller is spread in, so every view keeps reading view, selectedDate and the settings straight off context
@@ -54,16 +57,26 @@ export function FullCalendarProvider({
   onEventDrop,
   onEventResize,
   onEventDelete,
-  onEventRestore
+  onEventRestore,
+  onEventCancel,
+  onEventReopen
 }: FullCalendarProviderProps) {
-  const { canCreate = true, canEdit = true, canDelete = true, canRestore = true, canView = true } = permissions ?? {}
+  const {
+    canCreate = true,
+    canEdit = true,
+    canDelete = true,
+    canRestore = true,
+    canView = true,
+    canCancel = true,
+    canReopen = true
+  } = permissions ?? {}
 
   //! no local copy of `events`, a useState copy would ignore every refetch after the first
   const value: FullCalendarContextValue = {
     ...controller,
     events,
     isLoading,
-    permissions: { canCreate, canEdit, canDelete, canRestore, canView },
+    permissions: { canCreate, canEdit, canDelete, canRestore, canView, canCancel, canReopen },
     renderSlots: { renderEventBadge, renderEventBlock, renderAgendaItem, renderEventDetails, renderEventDetailsFooter },
     //! the callback is the switch, every view already hides its own affordance when one is missing
     onEventCreate: canCreate ? onEventCreate : undefined,
@@ -72,7 +85,9 @@ export function FullCalendarProvider({
     onEventDrop: canEdit ? onEventDrop : undefined,
     onEventResize: canEdit ? onEventResize : undefined,
     onEventDelete: canDelete ? onEventDelete : undefined,
-    onEventRestore: canRestore ? onEventRestore : undefined
+    onEventRestore: canRestore ? onEventRestore : undefined,
+    onEventCancel: canCancel ? onEventCancel : undefined,
+    onEventReopen: canReopen ? onEventReopen : undefined
   }
 
   return <FullCalendarContext.Provider value={value}>{children}</FullCalendarContext.Provider>

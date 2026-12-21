@@ -17,3 +17,13 @@ export const optionalString = z
   .trim()
   .nullish()
   .transform((v) => (v ? v : null))
+
+//* the reason dialog for activities and calendar events
+export const cancelReasonFormSchema = z.object({
+  reason: z.string().trim().min(1, 'Reason is required').max(500, 'Must be at most 500 characters')
+})
+
+export const cancelRecordSchema = cancelReasonFormSchema.extend({ code: z.number() })
+
+export type CancelReasonForm = z.infer<typeof cancelReasonFormSchema>
+export type CancelRecordInput = z.infer<typeof cancelRecordSchema>

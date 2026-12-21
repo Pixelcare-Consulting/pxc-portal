@@ -169,7 +169,7 @@ export const DEFAULT_PERMISSIONS: PermissionCreateManyInput[] = [
     isParent: false,
     parentCode: null,
     isSystem: true,
-    allowedActions: ['view', 'create', 'edit', 'delete', 'restore', 'export']
+    allowedActions: ['view', 'create', 'edit', 'delete', 'restore', 'export', 'cancel', 'reopen']
   },
   {
     code: PERMISSIONS_CODES['REPORTS'],
