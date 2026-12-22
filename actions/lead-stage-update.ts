@@ -11,7 +11,8 @@ import { action, authenticationMiddleware, tenantMiddleware } from '@/lib/safe-a
 import { Prisma } from '@/prisma/generated/client'
 import { leadStageUpdateFormSchema } from '@/schema/stage-update'
 import { PERMISSIONS_ALLOWED_ACTIONS, PERMISSIONS_CODES } from '@/constants/permission'
-import { LEAD_STAGE_CODES } from '@/constants/lead'
+import { LEAD_SAP_TRANSACTION_TIMEOUT, LEAD_STAGE_CODES } from '@/constants/lead'
+import { createSapLead, SapCallError, undoSapLead } from '@/lib/sap/business-partner'
 
 const COMMON_LEAD_STAGE_UPDATE_INCLUDE = {
   prevStage: true,
@@ -142,6 +143,9 @@ export const upsertLeadStageUpdate = action
     //! prevStageCode is read from the lead, never from the client
     //! newStageCode only applies on create, an edit revises the remarks
 
+    //* set once sap made the lead, so a failed commit can remove it
+    let createdCardCode: string | null = null
+
     try {
       const lead = await db.lead.findFirst({ where: { code: leadCode, dbCode, deletedAt: null } })
 
@@ -159,7 +163,13 @@ export const upsertLeadStageUpdate = action
           include: COMMON_LEAD_STAGE_UPDATE_INCLUDE
         })
 
-        return { status: 200, error: false, message: 'Stage update saved successfully!', action: actionTag, data: { stageUpdate: saved } }
+        return {
+          status: 200,
+          error: false,
+          message: 'Stage update saved successfully!',
+          action: actionTag,
+          data: { stageUpdate: saved, cardCode: lead.cardCode }
+        }
       }
 
       //* a converted lead is read-only, and only convert to customer sets that stage
@@ -182,35 +192,76 @@ export const upsertLeadStageUpdate = action
         return { status: 400, error: true, message, action: actionTag, paths: [{ field: 'newStageCode', message }] }
       }
 
-      const saved = await db.$transaction(async (tx) => {
-        //* guarded on the stage read above, so a parallel update can't record the wrong previous stage
-        const moved = await tx.lead.updateMany({
-          where: { code: lead.code, stageCode: lead.stageCode, convertedAt: null },
-          data: { stageCode: newStageCode, stageChangedAt: new Date(), updatedBy: userCode }
-        })
+      const shouldCreateSapLead = newStage.shouldCreateSapLead && !lead.cardCode
 
-        if (moved.count === 0) throw new StageChangedError()
+      const saved = await db.$transaction(
+        async (tx) => {
+          //* guarded on the stage read above, so a parallel update can't record the wrong previous stage
+          //! runs first, its row lock keeps a second tab from creating another sap lead
+          const moved = await tx.lead.updateMany({
+            where: { code: lead.code, stageCode: lead.stageCode, cardCode: lead.cardCode, convertedAt: null, deletedAt: null },
+            data: { stageCode: newStageCode, stageChangedAt: new Date(), updatedBy: userCode }
+          })
 
-        return tx.leadStageUpdate.create({
-          data: {
-            leadCode: lead.code,
-            prevStageCode: lead.stageCode,
-            newStageCode,
-            remarks,
-            createdBy: userCode,
-            updatedBy: userCode
-          },
-          include: COMMON_LEAD_STAGE_UPDATE_INCLUDE
-        })
-      })
+          if (moved.count === 0) throw new StageChangedError()
 
-      return { status: 200, error: false, message: 'Stage updated successfully!', action: actionTag, data: { stageUpdate: saved } }
+          const stageUpdate = await tx.leadStageUpdate.create({
+            data: {
+              leadCode: lead.code,
+              prevStageCode: lead.stageCode,
+              newStageCode,
+              remarks,
+              createdBy: userCode,
+              updatedBy: userCode
+            },
+            include: COMMON_LEAD_STAGE_UPDATE_INCLUDE
+          })
+
+          if (!shouldCreateSapLead) return stageUpdate
+
+          //* read again, a rename may have landed before the lock
+          const { name } = await tx.lead.findUniqueOrThrow({ where: { code: lead.code }, select: { name: true } })
+
+          const sapLead = await createSapLead(dbCode, name)
+          if (!sapLead.ok) throw new SapCallError(sapLead.message)
+
+          createdCardCode = sapLead.cardCode
+
+          await tx.lead.update({ where: { code: lead.code }, data: { cardCode: sapLead.cardCode } })
+
+          return stageUpdate
+        },
+        { timeout: LEAD_SAP_TRANSACTION_TIMEOUT }
+      )
+
+      return {
+        status: 200,
+        error: false,
+        message: shouldCreateSapLead ? 'Stage updated and lead created in SAP!' : 'Stage updated successfully!',
+        action: actionTag,
+        data: { stageUpdate: saved, cardCode: createdCardCode ?? lead.cardCode }
+      }
     } catch (err: any) {
       if (err instanceof StageChangedError) {
         return { status: 409, error: true, message: 'The stage changed meanwhile, refresh and try again!', action: actionTag }
       }
 
+      if (err instanceof SapCallError) return { status: 502, error: true, message: err.message, action: actionTag }
+
       logger.error(err, `[${actionTag}_ERROR]:`)
+
+      //* sap made the lead but postgres did not commit, so remove it
+      const sapCardCode = createdCardCode as string | null
+
+      if (sapCardCode) {
+        const isUndone = await undoSapLead(dbCode, sapCardCode, actionTag)
+
+        const message = isUndone
+          ? 'Could not save the stage, the SAP lead was removed. Please try again.'
+          : `Could not save the stage, and SAP lead ${sapCardCode} could not be removed. Delete it in SAP before trying again.`
+
+        return { status: 500, error: true, message, action: actionTag }
+      }
       return { status: 500, error: true, message: err instanceof Error ? err.message : 'Something went wrong!', action: actionTag }
     }
   })

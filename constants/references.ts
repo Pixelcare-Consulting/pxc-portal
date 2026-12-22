@@ -7,6 +7,7 @@ import {
   RefCommonSeed,
   RefCommonShapeGuard,
   RefGroup,
+  RefLeadStageSeed,
   RefMenuGroup,
   RefOpportunityStageSeed,
   RefUncommonKey,
@@ -15,10 +16,9 @@ import {
 
 export const REF_ROUTE_PREFIX = '/settings/references'
 export const REF_CODE_SEPARATOR = '-'
-export const REF_DEFAULT_COMMON_MODEL = 'RefLeadStage'
+export const REF_DEFAULT_COMMON_MODEL = 'RefIndustry'
 
 export const REF_COMMON_MODULE = [
-  'RefLeadStage',
   'RefIndustry',
   'RefContactMethod',
   'RefSource',
@@ -27,10 +27,9 @@ export const REF_COMMON_MODULE = [
   'RefCalendarEventType'
 ] as const satisfies (keyof PModels)[]
 
-//* a ref-common model that drifts from the RefLeadStage shape fails this guard
+//* a ref-common model that drifts from the RefIndustry shape fails this guard
 //* a failure is the signal to move that model to an uncommon reference with its own route and form
 export const REF_COMMON_SHAPE_GUARD: RefCommonShapeGuard = {
-  RefLeadStage: true,
   RefIndustry: true,
   RefContactMethod: true,
   RefSource: true,
@@ -53,13 +52,6 @@ function toRefCommonMapping(value: Omit<RefCommonMappingValue, 'url'>): RefCommo
 }
 
 export const REF_COMMON_MAPPING: Record<RefCommonKey, RefCommonMappingValue> = {
-  RefLeadStage: toRefCommonMapping({
-    key: 'RefLeadStage',
-    group: 'leads',
-    slug: 'stages',
-    title: 'Stages',
-    description: 'The stages a lead moves through.'
-  }),
   RefIndustry: toRefCommonMapping({
     key: 'RefIndustry',
     group: 'leads',
@@ -108,11 +100,18 @@ export const REF_COMMON_MAPPING: Record<RefCommonKey, RefCommonMappingValue> = {
 
 //* references that outgrew the ref-common shape and own a static route folder
 //* to move one here: drop its key from REF_COMMON_MODULE, add it below, then create the route folder
-export const REF_UNCOMMON_MODULE = ['RefOpportunityStage'] as const satisfies (keyof PModels)[]
+export const REF_UNCOMMON_MODULE = ['RefLeadStage', 'RefOpportunityStage'] as const satisfies (keyof PModels)[]
 
 //* the uncommon twin of REF_COMMON_MAPPING, one lookup for a reference's title, description and url
 //* keyed by model name so a page reads `REF_UNCOMMON_MAPPING.RefOpportunityStage` instead of keeping its own copy
 export const REF_UNCOMMON_MAPPING: Record<RefUncommonKey, RefUncommonMappingValue> = {
+  RefLeadStage: {
+    key: 'RefLeadStage',
+    group: 'leads',
+    title: 'Stages',
+    url: `${REF_ROUTE_PREFIX}/leads/stages`,
+    description: 'The stages a lead moves through and which ones create it in SAP.'
+  },
   RefOpportunityStage: {
     key: 'RefOpportunityStage',
     group: 'opportunities',
@@ -143,7 +142,6 @@ export const REF_COMMON_BY_PATH = new Map<string, RefCommonKey>(
 //* model key -> its delegate property on the Prisma client
 //! lives here, not in lib/references-model.ts, so prisma/seed.ts can reach it without importing the lib/db singleton
 export const REF_COMMON_MODELS = {
-  RefLeadStage: 'refLeadStage',
   RefIndustry: 'refIndustry',
   RefContactMethod: 'refContactMethod',
   RefSource: 'refSource',
@@ -151,6 +149,11 @@ export const REF_COMMON_MODELS = {
   RefProductService: 'refProductService',
   RefCalendarEventType: 'refCalendarEventType'
 } as const satisfies Record<RefCommonKey, keyof Prisma.TransactionClient>
+
+export const REF_UNCOMMON_MODELS = {
+  RefLeadStage: 'refLeadStage',
+  RefOpportunityStage: 'refOpportunityStage'
+} as const satisfies Record<RefUncommonKey, keyof Prisma.TransactionClient>
 
 //* matches separators at the start or end, so a name ending in punctuation keeps no dangling one
 const REF_CODE_TRIM_REGEX = new RegExp(`^[${REF_CODE_SEPARATOR}]+|[${REF_CODE_SEPARATOR}]+$`, 'g')
@@ -166,16 +169,6 @@ export function toRefCode(name: string) {
 
 //* add `description` to any entry that needs one, the others seed an empty one
 const DEFAULT_REF_COMMON_ENTRIES = {
-  RefLeadStage: [
-    { name: 'New: to verify' },
-    { name: 'Verified' },
-    { name: 'Questionnaire sent' },
-    { name: 'Assessing' },
-    { name: 'Lead qualified' },
-    { name: 'Nurturing' },
-    { name: 'Not a true lead', isSystem: true },
-    { name: 'Converted', isSystem: true }
-  ],
   RefIndustry: [
     { name: 'Manufacturing' },
     { name: 'Distribution / Trading' },
@@ -244,7 +237,6 @@ type RefCommonDefaultNames = { [K in RefCommonKey]?: (typeof DEFAULT_REF_COMMON_
 
 //* models left out get no default
 const DEFAULT_REF_COMMON_DEFAULT_NAMES: RefCommonDefaultNames = {
-  RefLeadStage: 'New: to verify',
   RefPriority: 'Normal',
   RefCalendarEventType: 'Meeting'
 }
@@ -272,6 +264,33 @@ export const DEFAULT_REF_COMMONS = Object.entries(DEFAULT_REF_COMMON_ENTRIES).ma
     }))
   }
 })
+
+//* uncommon, seeded on its own since the common loop can't carry the sap flag
+const DEFAULT_REF_LEAD_STAGE_ENTRIES: (Pick<RefLeadStageSeed, 'name'> &
+  Partial<Pick<RefLeadStageSeed, 'isSystem' | 'isDefault' | 'shouldCreateSapLead'>>)[] = [
+  { name: 'New: to verify', isDefault: true },
+  { name: 'Verified' },
+  { name: 'Questionnaire sent' },
+  { name: 'Assessing' },
+  { name: 'Lead qualified', shouldCreateSapLead: true },
+  { name: 'Nurturing' },
+  { name: 'Not a true lead', isSystem: true },
+  { name: 'Converted', isSystem: true }
+]
+
+export const DEFAULT_REF_LEAD_STAGES = DEFAULT_REF_LEAD_STAGE_ENTRIES.map<RefLeadStageSeed>(
+  ({ name, isSystem, isDefault, shouldCreateSapLead }, index) => ({
+    code: toRefCode(name),
+    name,
+    description: '',
+    color: '',
+    sortOrder: index + 1,
+    isActive: true,
+    isSystem: isSystem ?? false,
+    isDefault: isDefault ?? false,
+    shouldCreateSapLead: shouldCreateSapLead ?? false
+  })
+)
 
 //* uncommon, seeded on its own since the common loop can't carry probability and status
 const DEFAULT_REF_OPPORTUNITY_STAGE_ENTRIES: (Pick<RefOpportunityStageSeed, 'name' | 'probability' | 'status'> & {

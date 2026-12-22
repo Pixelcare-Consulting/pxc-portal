@@ -10,6 +10,7 @@ import DataTableRowActions, { DataTableRowAction } from '@/components/data-table
 import { toBadgeVariant } from '@/lib/color'
 import { cn } from '@/lib/utils'
 import { SOFT_DELETED_ROW_CLASS_NAME } from '@/lib/data-table'
+import { LEAD_SAP_STATUS } from '@/constants/lead'
 
 type LeadKanbanCardProps = {
   lead: LeadWithInclude
@@ -17,7 +18,7 @@ type LeadKanbanCardProps = {
 }
 
 export default function LeadKanbanCard({ lead, actions }: LeadKanbanCardProps) {
-  const { code, name, handledBy, priority, convertedAt, updatedAt, deletedAt } = lead
+  const { code, name, handledBy, priority, cardCode, convertedAt, updatedAt, deletedAt } = lead
 
   return (
     <div className={cn('flex flex-col gap-1.5', deletedAt && SOFT_DELETED_ROW_CLASS_NAME)}>
@@ -59,7 +60,16 @@ export default function LeadKanbanCard({ lead, actions }: LeadKanbanCardProps) {
       </div>
 
       <div className='text-muted-foreground flex items-center justify-between gap-2 border-t pt-1.5 text-[10px]'>
-        <span>#{code}</span>
+        <div className='flex min-w-0 items-center gap-1.5'>
+          <span>#{code}</span>
+
+          {!cardCode && (
+            <Badge variant='blue' className='h-[18px] shrink-0 rounded px-1.5 text-[10px]'>
+              {LEAD_SAP_STATUS.PORTAL_ONLY}
+            </Badge>
+          )}
+        </div>
+
         <span className='whitespace-nowrap'>Updated {formatDistanceToNow(new Date(updatedAt), { addSuffix: true })}</span>
       </div>
     </div>

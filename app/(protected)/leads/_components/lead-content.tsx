@@ -52,7 +52,8 @@ import DataTableViewModeToggle from '@/components/data-table/data-table-view-mod
 import KanbanBoard from '@/components/kanban/kanban-board'
 import { useKanbanLeads } from '@/hooks/safe-actions/lead'
 import { useViewMode } from '@/hooks/use-view-mode'
-import { LEAD_STAGE_CODES } from '@/constants/lead'
+import { LEAD_SAP_STATUS, LEAD_SAP_STATUS_FILTER_ID, LEAD_SAP_STATUS_OPTIONS, LEAD_STAGE_CODES } from '@/constants/lead'
+import { toLeadSapStatusLabel } from '@/lib/lead'
 import { KanbanStage } from '@/types/kanban'
 import LeadStageUpdateForm from './lead-stage-update-form'
 import ConvertLeadDialog from './convert-lead-dialog'
@@ -62,7 +63,7 @@ type LeadContentProps = {
   options: { stage: FilterOption[]; source: FilterOption[]; priority: FilterOption[]; industry: FilterOption[] }
 }
 
-type LeadTarget = { code: number; name: string }
+type LeadTarget = { code: number; name: string; cardCode?: string | null }
 
 export default function LeadContent({ options }: LeadContentProps) {
   const router = useRouter()
@@ -145,7 +146,7 @@ export default function LeadContent({ options }: LeadContentProps) {
 
   //* a card has no inline buttons, so view, edit and delete lead its menu
   const getCardActions = (lead: LeadWithInclude): DataTableRowAction[] => {
-    const { code, name, convertedAt, deletedAt } = lead
+    const { code, name, cardCode, convertedAt, deletedAt } = lead
     const subject = PERMISSIONS_CODES.LEADS
 
     if (deletedAt) {
@@ -155,7 +156,7 @@ export default function LeadContent({ options }: LeadContentProps) {
     return [
       { label: 'View', icon: <Icons.eye />, subject, action: PERMISSIONS_ALLOWED_ACTIONS.VIEW, onClick: () => router.push(`/leads/${code}/view`) },
       { label: 'Edit', icon: <Icons.pencil />, isHidden: !!convertedAt, subject, action: PERMISSIONS_ALLOWED_ACTIONS.EDIT, onClick: () => router.push(`/leads/${code}`) }, // prettier-ignore
-      { label: 'Delete', icon: <Icons.trash />, isHidden: !!convertedAt, isDestructive: true, subject, action: PERMISSIONS_ALLOWED_ACTIONS.DELETE, onClick: () => deleteConfirm.open({ code, name }) }, // prettier-ignore
+      { label: 'Delete', icon: <Icons.trash />, isHidden: !!convertedAt, isDestructive: true, subject, action: PERMISSIONS_ALLOWED_ACTIONS.DELETE, onClick: () => deleteConfirm.open({ code, name, cardCode }) }, // prettier-ignore
       ...getRowActions(lead)
     ]
   }
@@ -237,10 +238,22 @@ export default function LeadContent({ options }: LeadContentProps) {
           <RelationLink href={`/business-partners/${encodeURIComponent(original.cardCode)}/view`}>
             <DataTableTextCell value={original.cardCode} highlight={table.getState().globalFilter} />
           </RelationLink>
-        ) : (
+        ) : original.cardCode ? (
           <DataTableTextCell value={original.cardCode} highlight={table.getState().globalFilter} />
+        ) : (
+          <Badge variant='blue'>{LEAD_SAP_STATUS.PORTAL_ONLY}</Badge>
         ),
       meta: { title: 'SAP Code', exportValue: (row) => row.cardCode ?? '' }
+    },
+    //* worked out from the sap code, so the server can filter it but not sort it
+    {
+      id: LEAD_SAP_STATUS_FILTER_ID,
+      accessorFn: toLeadSapStatusLabel,
+      filterFn: multiSelectFilterFn,
+      enableSorting: false,
+      header: ({ column }) => <DataTableColumnHeader column={column} title='SAP Status' />,
+      cell: ({ row: { original } }) => toLeadSapStatusLabel(original),
+      meta: { title: 'SAP Status', options: LEAD_SAP_STATUS_OPTIONS, exportValue: toLeadSapStatusLabel }
     },
     {
       accessorKey: 'createdAt',
@@ -263,7 +276,7 @@ export default function LeadContent({ options }: LeadContentProps) {
       minSize: 140,
       header: ({ column }) => <DataTableColumnHeader column={column} title='Actions' className='text-center' />,
       cell: ({ row: { original } }) => {
-        const { code, name, deletedAt, convertedAt } = original
+        const { code, name, cardCode, deletedAt, convertedAt } = original
 
         return (
           <DataTableActionsCellWrapper>
@@ -290,7 +303,7 @@ export default function LeadContent({ options }: LeadContentProps) {
 
                     <CanView subject={PERMISSIONS_CODES.LEADS} action={PERMISSIONS_ALLOWED_ACTIONS.DELETE}>
                       <TooltipWrapper label='Delete'>
-                        <Button variant='ghost' size='icon-sm' onClick={() => deleteConfirm.open({ code, name })}>
+                        <Button variant='ghost' size='icon-sm' onClick={() => deleteConfirm.open({ code, name, cardCode })}>
                           <Icons.trash className='text-destructive size-4' />
                         </Button>
                       </TooltipWrapper>
@@ -318,7 +331,10 @@ export default function LeadContent({ options }: LeadContentProps) {
 
   const { table, params, setData, setRowCount, isShowDeleted, setIsShowDeleted, refreshKey, refetch, refreshTable } = useDataTableServer({
     columns,
-    initialState: { ...DEFAULT_TABLE_INITIAL_STATE, columnVisibility: { createdAt: false, updatedAt: false } },
+    initialState: {
+      ...DEFAULT_TABLE_INITIAL_STATE,
+      columnVisibility: { [LEAD_SAP_STATUS_FILTER_ID]: false, createdAt: false, updatedAt: false }
+    },
     getRowId: (row) => row.id
   })
 
@@ -344,8 +360,9 @@ export default function LeadContent({ options }: LeadContentProps) {
   //* only convert to customer moves a lead into converted
   const getDropBlockedLabel = (stage: KanbanStage) => (stage.code === LEAD_STAGE_CODES.CONVERTED ? 'Use Convert to Customer' : null)
 
-  const handleStageDropSuccess = () => {
-    if (dropTarget) board.moveCard(dropTarget.lead.code, dropTarget.toStageCode)
+  const handleStageDropSuccess = (cardCode?: string | null) => {
+    //* the move may have created the sap lead, the card drops its portal only badge
+    if (dropTarget) board.moveCard(dropTarget.lead.code, dropTarget.toStageCode, cardCode ? () => ({ cardCode }) : undefined)
     refetch()
   }
 
@@ -470,6 +487,11 @@ export default function LeadContent({ options }: LeadContentProps) {
             <DataTableColumnFilterWrapper>
               <DataTableGlobalSearch table={table} isLoading={dataTableLeadsSvr.isLoading} />
               <DataTableColumnFilter column={table.getColumn('stageName')} title='Stage' isLoading={dataTableLeadsSvr.isLoading} />
+              <DataTableColumnFilter
+                column={table.getColumn(LEAD_SAP_STATUS_FILTER_ID)}
+                title='SAP Status'
+                isLoading={dataTableLeadsSvr.isLoading}
+              />
               <DataTableColumnFilter column={table.getColumn('sourceName')} title='Source' isLoading={dataTableLeadsSvr.isLoading} />
               <DataTableColumnFilter column={table.getColumn('priorityName')} title='Priority' isLoading={dataTableLeadsSvr.isLoading} />
               <DataTableColumnFilter column={table.getColumn('industryName')} title='Industry' isLoading={dataTableLeadsSvr.isLoading} />
@@ -543,7 +565,7 @@ export default function LeadContent({ options }: LeadContentProps) {
       <AlertModal
         isOpen={deleteConfirm.isOpen}
         title='Are you sure?'
-        description={`Are you sure you want to delete the lead "${deleteConfirm.target?.name}"? Its SAP lead stays in SAP.`}
+        description={`Are you sure you want to delete the lead "${deleteConfirm.target?.name}"?${deleteConfirm.target?.cardCode ? ' Its SAP lead stays in SAP.' : ''}`}
         onConfirm={handleConfirmDelete}
         onConfirmText='Delete'
         onCancel={deleteConfirm.close}

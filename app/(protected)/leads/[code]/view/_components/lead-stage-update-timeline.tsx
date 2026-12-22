@@ -24,7 +24,7 @@ import { DataTablePagination } from '@/components/data-table/data-table-paginati
 import { DataTableRowAction } from '@/components/data-table/data-table-row-actions'
 import { useDataTableServer } from '@/hooks/use-data-table-server'
 import { useDataTableLeadStageUpdateSvr, useLeadStageUpdateById } from '@/hooks/safe-actions/lead-stage-update'
-import { useRefCommons } from '@/hooks/safe-actions/references'
+import { useRefLeadStages } from '@/hooks/safe-actions/reference-lead-stage'
 import { dateFilterFn, multiSelectFilterFn } from '@/lib/data-table'
 import { DEFAULT_TABLE_INITIAL_STATE } from '@/constants/data-table'
 import { PERMISSIONS_ALLOWED_ACTIONS, PERMISSIONS_CODES } from '@/constants/permission'
@@ -39,7 +39,7 @@ export default function LeadStageUpdateTimeline({ lead }: LeadStageUpdateTimelin
   const searchParams = useSearchParams()
 
   //* the filter options live in the column meta, so the stages load before the table
-  const stages = useRefCommons('RefLeadStage')
+  const stages = useRefLeadStages()
 
   const stageOptions = useMemo(() => stages.data.map((stage) => ({ label: stage.name, value: stage.name })), [stages.data])
 

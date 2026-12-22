@@ -48,7 +48,7 @@ export default function RefCommonOverviewTab({ refCommonObj, refCommon }: RefCom
           </Column>
 
           <Column md={6} lg={3}>
-            <ReadOnlyField title='Order' value={refCommon.sortOrder} description='Order must be greater 1' />
+            <ReadOnlyField title='Order' value={refCommon.sortOrder} description='Change it with Reorder on the list' />
           </Column>
 
           <Column md={6} lg={3}>

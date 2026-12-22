@@ -1,6 +1,6 @@
 import { REF_COMMON_MODULE, REF_GROUPS, REF_UNCOMMON_MODULE } from '@/constants/references'
 import { BadgeColorFamily } from '@/constants/color'
-import { Prisma, RefLeadStage, RefOpportunityStage } from '@/prisma/generated/client'
+import { Prisma, RefIndustry, RefLeadStage, RefOpportunityStage } from '@/prisma/generated/client'
 
 //* --- shared ---
 
@@ -15,15 +15,15 @@ export type RefMenuGroup = RefGroup & { menu: RefMenuItem[] }
 
 export type RefCommonKey = (typeof REF_COMMON_MODULE)[number]
 
-//* every ref-common model has identical columns, so RefLeadStage's types stand in for all of them
-export type RefCommon = RefLeadStage
-export type RefCommonWhereInput = Prisma.RefLeadStageWhereInput
-export type RefCommonOrderByWithRelationInput = Prisma.RefLeadStageOrderByWithRelationInput
-export type RefCommonDelegate = Prisma.RefLeadStageDelegate
+//* every ref-common model has identical columns, so RefIndustry's types stand in for all of them
+export type RefCommon = RefIndustry
+export type RefCommonWhereInput = Prisma.RefIndustryWhereInput
+export type RefCommonOrderByWithRelationInput = Prisma.RefIndustryOrderByWithRelationInput
+export type RefCommonDelegate = Prisma.RefIndustryDelegate
 
 type RefCommonScalars<K extends RefCommonKey> = Prisma.TypeMap['model'][K]['payload']['scalars']
 
-//* breaks the build when a model's columns drift from RefLeadStage's, the signal to move it to an uncommon reference
+//* breaks the build when a model's columns drift from RefIndustry's, the signal to move it to an uncommon reference
 export type RefCommonShapeGuard = {
   [K in RefCommonKey]: RefCommonScalars<K> extends RefCommon ? (RefCommon extends RefCommonScalars<K> ? true : false) : false
 }
@@ -45,6 +45,21 @@ export type RefUncommonKey = (typeof REF_UNCOMMON_MODULE)[number]
 //* uncommon references own their route folder, so they state `url` verbatim
 //! a reference moved here from common must keep its old url, the static folder overrides [group]/[key] at the same path
 export type RefUncommonMappingValue = RefMenuItem & { key: RefUncommonKey }
+
+//* --- reorder ---
+
+export type RefKey = RefCommonKey | RefUncommonKey
+
+//* only the columns every reference model has, so one delegate type covers common and uncommon models
+export type RefOrderDelegate = Pick<Prisma.RefIndustryDelegate, 'findMany' | 'update' | 'aggregate'>
+
+//* one row of the reorder dialog
+export type RefOrderEntry = { code: string; name: string; color: string | null; isActive: boolean }
+
+export type RefLeadStageSeed = Pick<
+  RefLeadStage,
+  'code' | 'name' | 'description' | 'color' | 'sortOrder' | 'isActive' | 'isSystem' | 'isDefault' | 'shouldCreateSapLead'
+>
 
 export type RefOpportunityStageSeed = Pick<
   RefOpportunityStage,

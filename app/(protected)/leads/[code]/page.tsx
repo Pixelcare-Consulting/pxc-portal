@@ -28,7 +28,7 @@ export default async function LeadPage({ params }: { params: Promise<{ code: str
   if (lead?.convertedAt) redirect(`/leads/${lead.code}/view`)
 
   const pageMetaData = isAdd
-    ? { title: 'Add Lead', description: 'Fill in the form to create a new lead. It is also created in SAP as a lead.' }
+    ? { title: 'Add Lead', description: 'Fill in the form to create a new lead.' }
     : { title: 'Edit Lead', description: "Edit the form to update this lead's information." }
 
   return (
