@@ -11,9 +11,9 @@ import { convertLeadFormSchema, leadCodeSchema, leadFormSchema } from '@/schema/
 import { PERMISSIONS_ALLOWED_ACTIONS, PERMISSIONS_CODES } from '@/constants/permission'
 import { LEAD_SAP_TRANSACTION_TIMEOUT, LEAD_STAGE_CODES } from '@/constants/lead'
 import { sapFetch } from '@/lib/sap/service-layer'
-import { createBusinessPartnerInSap } from '@/lib/sap/business-partner'
+import { createSapLead, SapCallError, undoSapLead } from '@/lib/sap/business-partner'
 import { toSapFailure } from '@/lib/sap/utils'
-import { toConvertLeadBody } from '@/lib/lead'
+import { splitSapStatusFilter, toConvertLeadBody } from '@/lib/lead'
 import { KanbanBoardParams, kanbanBoardParamsSchema, KanbanColumnParams, kanbanColumnParamsSchema } from '@/schema/kanban'
 import { getKanbanCursorWhere, KANBAN_ORDER_BY, KANBAN_TAKE, toKanbanPage, toKanbanStages } from '@/lib/kanban-server'
 import { KanbanColumn, KanbanPage } from '@/types/kanban'
@@ -32,11 +32,11 @@ const COMMON_LEAD_INCLUDE = {
 
 export type LeadWithInclude = Prisma.LeadGetPayload<{ include: typeof COMMON_LEAD_INCLUDE }>
 
-//* a failed sap call inside a transaction, thrown so prisma rolls back
-class SapCallError extends Error {}
-
 //* the lead was converted between the read and the write
 class LeadConvertedError extends Error {}
+
+//* the lead was converted or got its sap code between the read and the write
+class LeadChangedError extends Error {}
 
 type LeadReferences = { stageCode: string; industryCode?: string | null; sourceCode?: string | null; priorityCode?: string | null; preferredContactMethodCode?: string | null } // prettier-ignore
 
@@ -98,8 +98,9 @@ function buildLeadsWhere(dbCode: string, params: KanbanBoardParams, baseWhere: P
   //* column filters
   if (columnFilters.length > 0) {
     const currentFilters = where.AND as Prisma.LeadWhereInput[]
+    const { otherFilters, sapStatusWhere } = splitSapStatusFilter(columnFilters)
 
-    const filters = buildColumnFiltersWhere<typeof modelName>(columnFilters, {
+    const filters = buildColumnFiltersWhere<typeof modelName>(otherFilters, {
       dateFields: [{ field: 'createdAt' }, { field: 'updatedAt' }],
       relationFields: [
         { id: 'stageName', relation: 'stage', field: 'name' },
@@ -109,7 +110,8 @@ function buildLeadsWhere(dbCode: string, params: KanbanBoardParams, baseWhere: P
       ]
     })
 
-    where.AND = [...(currentFilters ?? []), ...filters]
+    //! in AND, the global search sets its own OR
+    where.AND = [...(currentFilters ?? []), ...filters, ...(sapStatusWhere ? [sapStatusWhere] : [])]
   }
 
   return where
@@ -281,13 +283,14 @@ export const upsertLead = action
         //* the sap rename runs last, so its failure rolls back the row
         await db.$transaction(
           async (tx) => {
-            //* guarded on convertedAt, a convert may have landed since the read
-            //* the stage only moves through a stage update
+            //* guarded on the sap code too, a stage update may have created the sap lead under the old name
+            //* the stage only moves through a stage update, so its value is left out
+            const { stageCode: _stageCode, ...editable } = data
             const result = await tx.lead.updateMany({
-              where: { code, convertedAt: null },
-              data: { ...data, stageCode: lead.stageCode, updatedBy: userCode }
+              where: { code, convertedAt: null, cardCode: lead.cardCode },
+              data: { ...editable, updatedBy: userCode }
             })
-            if (result.count === 0) throw new LeadConvertedError()
+            if (result.count === 0) throw new LeadChangedError()
 
             if (isRenamed) {
               const sapResult = await sapFetch(dbCode, 'bp.update', { params: { cardCode: lead.cardCode! }, body: { CardName: data.name } })
@@ -302,8 +305,16 @@ export const upsertLead = action
         return { status: 200, error: false, message: 'Lead updated successfully!', data: { lead: { code } }, action: actionTag } // prettier-ignore
       }
 
-      //* every lead is a name-only sap lead, so it can be quoted
-      const sapLead = await createBusinessPartnerInSap(dbCode, { CardType: 'cLid', CardName: data.name })
+      const stage = await db.refLeadStage.findUnique({ where: { code: data.stageCode } })
+
+      //* portal only until it enters a stage that creates the sap lead
+      if (!stage?.shouldCreateSapLead) {
+        const newLead = await db.lead.create({ data: { ...data, dbCode, createdBy: userCode, updatedBy: userCode } })
+
+        return { status: 200, error: false, message: 'Lead created successfully!', data: { lead: { code: newLead.code } }, action: actionTag } // prettier-ignore
+      }
+
+      const sapLead = await createSapLead(dbCode, data.name)
 
       if (!sapLead.ok) return toSapFailure(sapLead, actionTag)
 
@@ -317,10 +328,9 @@ export const upsertLead = action
         logger.error(err, `[${actionTag}_ERROR]:`)
 
         //* undo the sap lead so a retry does not make a duplicate
-        const undo = await sapFetch(dbCode, 'bp.delete', { params: { cardCode: sapLead.cardCode } })
+        const isUndone = await undoSapLead(dbCode, sapLead.cardCode, actionTag)
 
-        if (!undo.ok) {
-          logger.error({ cardCode: sapLead.cardCode, message: undo.message }, `[${actionTag}_SAP_UNDO_ERROR]:`)
+        if (!isUndone) {
           return { status: 500, error: true, message: `Could not save the lead, and SAP lead ${sapLead.cardCode} could not be removed. Delete it in SAP before trying again.`, action: actionTag } // prettier-ignore
         }
 
@@ -333,7 +343,7 @@ export const upsertLead = action
       }
     } catch (err: any) {
       if (err instanceof SapCallError) return { status: 502, error: true, message: err.message, action: actionTag }
-      if (err instanceof LeadConvertedError) return { status: 400, error: true, message: 'Converted leads cannot be edited!', action: actionTag } // prettier-ignore
+      if (err instanceof LeadChangedError) return { status: 409, error: true, message: 'This lead changed meanwhile, refresh and try again!', action: actionTag } // prettier-ignore
 
       //* sap took the new name but postgres did not commit, so put the old name back
       const sapRename = renamed as { cardCode: string; previousName: string } | null
@@ -429,7 +439,11 @@ export const convertLead = action
 
       if (!lead) return { status: 404, error: true, message: 'Lead not found!', action: actionTag }
       if (lead.convertedAt) return { status: 400, error: true, message: 'This lead is already a customer!', action: actionTag }
-      if (!lead.cardCode) return { status: 400, error: true, message: 'This lead has no SAP code!', action: actionTag }
+
+      if (!lead.cardCode) {
+        const message = 'This lead is only in the portal. Move it to a stage that creates it in SAP first.'
+        return { status: 400, error: true, message, action: actionTag }
+      }
 
       cardCode = lead.cardCode
       previousName = lead.name

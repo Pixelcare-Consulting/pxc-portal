@@ -9,11 +9,9 @@ import Header from '@/components/header'
 import { Icons } from '@/components/icons'
 import { TooltipWrapper } from '@/components/tooltip-wrapper'
 import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ScrollArea } from '@/components/ui/scroll-area'
-import RelationLink from '@/components/relation-link'
 import CanView from '@/components/rbac/can-view'
 import { DEFAULT_TAB } from '@/constants/common'
 import { PERMISSIONS_ALLOWED_ACTIONS, PERMISSIONS_CODES } from '@/constants/permission'
@@ -22,6 +20,7 @@ import LeadOverviewTab from './tabs/lead-overview-tab'
 import LeadOpportunitiesTab from './tabs/lead-opportunities-tab'
 import ContentWrapper from '@/components/content-wrapper'
 import LeadStageUpdateTimeline from './lead-stage-update-timeline'
+import LeadSapBadge from '../../../_components/lead-sap-badge'
 
 type ViewLeadProps = { lead: LeadWithInclude; opportunities: OpportunityRow[] }
 
@@ -41,14 +40,7 @@ export default function ViewLead({ lead, opportunities }: ViewLeadProps) {
     <div className='flex h-full w-full flex-1 flex-col gap-5'>
       <Header title='Leads' description='Manage and track your leads effectively'>
         <div className='ml-auto flex items-center gap-2'>
-          {lead.cardCode &&
-            (isConverted ? (
-              <RelationLink href={`/business-partners/${encodeURIComponent(lead.cardCode)}/view`}>
-                <Badge variant='green'>Customer · {lead.cardCode}</Badge>
-              </RelationLink>
-            ) : (
-              <Badge variant='secondary'>SAP Lead · {lead.cardCode}</Badge>
-            ))}
+          <LeadSapBadge lead={lead} />
 
           <TooltipWrapper label='Back'>
             <Button type='button' variant='outline' onClick={() => router.push('/leads')}>

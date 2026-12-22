@@ -3,7 +3,7 @@
 import { useMemo } from 'react'
 import { toast } from 'sonner'
 import { useAction } from 'next-safe-action/hooks'
-import { FormProvider, useForm } from 'react-hook-form'
+import { FormProvider, useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 
 import { Icons } from '@/components/icons'
@@ -21,7 +21,7 @@ import ReadOnlyField from '@/components/read-only-field'
 import { logger } from '@/lib/logger'
 import { toFormOption, toFormOptions, withCurrentOption } from '@/lib/form'
 import { toBadgeVariant } from '@/lib/color'
-import { useRefCommons } from '@/hooks/safe-actions/references'
+import { useRefLeadStages } from '@/hooks/safe-actions/reference-lead-stage'
 import { useSubmitGuard } from '@/hooks/use-submit-guard'
 import { LeadWithInclude } from '@/actions/lead'
 import { LeadStageUpdateWithInclude, upsertLeadStageUpdate } from '@/actions/lead-stage-update'
@@ -32,12 +32,12 @@ const FORM_ID = 'lead-stage-update-form'
 
 type LeadStageUpdateFormProps = {
   isOpen: boolean
-  lead: Pick<LeadWithInclude, 'code' | 'name' | 'stageCode' | 'stage'>
+  lead: Pick<LeadWithInclude, 'code' | 'name' | 'stageCode' | 'stage' | 'cardCode'>
   stageUpdate: LeadStageUpdateWithInclude | null
   isLoading?: boolean
   presetStageCode?: string | null //* set by a kanban drop, the picker is locked to it
   onClose: () => void
-  onSuccess: () => void
+  onSuccess: (cardCode?: string | null) => void //* the lead's sap code after the move
   onConflict?: () => void
 }
 
@@ -68,11 +68,21 @@ export default function LeadStageUpdateForm({
     resolver: zodResolver(leadStageUpdateFormSchema)
   })
 
-  const stages = useRefCommons('RefLeadStage')
+  const newStageCode = useWatch({ control: form.control, name: 'newStageCode' })
+
+  const stages = useRefLeadStages()
 
   const upsertStageUpdateAction = useAction(upsertLeadStageUpdate)
 
   const guardSubmit = useSubmitGuard()
+
+  const newStage = stages.data.find((stage) => stage.code === newStageCode)
+  const newStageDescription =
+    newStage?.shouldCreateSapLead && !lead.cardCode
+      ? 'This will create the lead in SAP'
+      : presetStageCode
+        ? 'Set by where you dropped the card'
+        : 'The stage this lead moves to'
 
   //* live rows minus the current stage, converted is left to convert to customer
   const stageOptions = useMemo(() => {
@@ -106,7 +116,7 @@ export default function LeadStageUpdateForm({
 
       //! close first, a refresh in the same tick swallows the closing navigation
       onClose()
-      onSuccess()
+      onSuccess(result && 'data' in result ? result.data?.cardCode : null)
     } catch (err: any) {
       logger.error(err, '[LEAD_STAGE_UPDATE_FORM_HANDLE_SUBMIT_ERROR]:')
       toast.error('Something went wrong! Please try again later.')
@@ -175,7 +185,7 @@ export default function LeadStageUpdateForm({
                       data={stageOptions}
                       isLoading={stages.isLoading || isLoading}
                       isRequired
-                      description={presetStageCode ? 'Set by where you dropped the card' : 'The stage this lead moves to'}
+                      description={newStageDescription}
                       extendedProps={{ comboboxInputProps: { disabled: !!presetStageCode } }}
                     />
                   ) : (

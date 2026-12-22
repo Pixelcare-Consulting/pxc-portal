@@ -7,7 +7,7 @@ import { betterAuth } from 'better-auth'
 import { logger } from '@/lib/logger'
 import { DEFAULT_PERMISSIONS } from '@/constants/permission'
 import { DEFAULT_ROLES } from '@/constants/role'
-import { DEFAULT_REF_COMMONS, DEFAULT_REF_OPPORTUNITY_STAGES, REF_COMMON_MODELS } from '@/constants/references'
+import { DEFAULT_REF_COMMONS, DEFAULT_REF_LEAD_STAGES, DEFAULT_REF_OPPORTUNITY_STAGES, REF_COMMON_MODELS } from '@/constants/references'
 import { RefCommonDelegate } from '@/types/references'
 import { dash } from 'radash'
 
@@ -86,6 +86,15 @@ async function main() {
     }
 
     //* uncommon references
+    logger.info(' Create ref lead stage reference data...')
+    await db.refLeadStage.createMany({
+      data: DEFAULT_REF_LEAD_STAGES.map((stage) => ({
+        ...stage,
+        createdBy: SYSTEM_ADMIN_USER_CODE,
+        updatedBy: SYSTEM_ADMIN_USER_CODE
+      }))
+    })
+
     logger.info(' Create ref opportunity stage reference data...')
     await db.refOpportunityStage.createMany({
       data: DEFAULT_REF_OPPORTUNITY_STAGES.map((stage) => ({

@@ -1,5 +1,6 @@
 import { getCurrentUserWithAbility } from '@/actions/user'
 import { getRefCommonOptions } from '@/actions/references'
+import { getRefLeadStageOptions } from '@/actions/reference-lead-stage'
 import { PERMISSIONS_ALLOWED_ACTIONS, PERMISSIONS_CODES } from '@/constants/permission'
 import { authorizePage } from '@/lib/authorization'
 import ContentContainer from '../_components/content-container'
@@ -8,7 +9,7 @@ import LeadContent from './_components/lead-content'
 export default async function LeadsPage() {
   const [currentUserWithAbility, stageOptions, sourceOptions, priorityOptions, industryOptions] = await Promise.all([
     getCurrentUserWithAbility(),
-    getRefCommonOptions('RefLeadStage'),
+    getRefLeadStageOptions(),
     getRefCommonOptions('RefSource'),
     getRefCommonOptions('RefPriority'),
     getRefCommonOptions('RefIndustry')

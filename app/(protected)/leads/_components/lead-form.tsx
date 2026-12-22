@@ -31,6 +31,7 @@ import CanView from '@/components/rbac/can-view'
 import { PERMISSIONS_ALLOWED_ACTIONS, PERMISSIONS_CODES } from '@/constants/permission'
 import { LEAD_STAGE_CODES } from '@/constants/lead'
 import { useRefCommons } from '@/hooks/safe-actions/references'
+import { useRefLeadStages } from '@/hooks/safe-actions/reference-lead-stage'
 import { useSubmitGuard } from '@/hooks/use-submit-guard'
 import { useUsers } from '@/hooks/safe-actions/user'
 import { useBusinessPartnerLookups, useStatesByCountry } from '@/hooks/safe-actions/business-partner'
@@ -84,7 +85,7 @@ export default function LeadForm({ pageMetaData, lead, currentUserCode }: LeadFo
   const isCreate = code === 'add' || !lead
 
   //* the defaults read these, so they load before the values memo
-  const stages = useRefCommons('RefLeadStage')
+  const stages = useRefLeadStages()
   const priorities = useRefCommons('RefPriority')
   const industries = useRefCommons('RefIndustry')
   const sources = useRefCommons('RefSource')
@@ -121,7 +122,7 @@ export default function LeadForm({ pageMetaData, lead, currentUserCode }: LeadFo
     resolver: zodResolver(leadFormSchema)
   })
 
-  const country = useWatch({ control: form.control, name: 'country' })
+  const [country, stageCode] = useWatch({ control: form.control, name: ['country', 'stageCode'] })
   const states = useStatesByCountry(country)
 
   const users = useUsers()
@@ -132,6 +133,9 @@ export default function LeadForm({ pageMetaData, lead, currentUserCode }: LeadFo
   const { intent, setIntent, consumeIntent } = useSubmitIntent()
 
   const guardSubmit = useSubmitGuard()
+
+  //* a new lead in this stage goes to sap right away
+  const isSapLeadCreated = isCreate && !!stages.data.find((stage) => stage.code === stageCode)?.shouldCreateSapLead
 
   //* converted is set by convert to customer only
   const stageOptions = useMemo(
@@ -308,7 +312,7 @@ export default function LeadForm({ pageMetaData, lead, currentUserCode }: LeadFo
                     control={form.control}
                     name='name'
                     label='Name'
-                    description={lead?.cardCode ? `Also the name of SAP lead ${lead.cardCode}` : 'Also the name of the SAP lead'}
+                    description={lead?.cardCode ? `Also the name of SAP lead ${lead.cardCode}` : undefined}
                     isRequired
                   />
                 </Column>
@@ -423,7 +427,7 @@ export default function LeadForm({ pageMetaData, lead, currentUserCode }: LeadFo
                     type='Basic'
                     name='stageCode'
                     label='Stage'
-                    description='Change it with Update Stage on the view page'
+                    description={isSapLeadCreated ? 'This will create the lead in SAP' : 'Change it with Update Stage on the view page'}
                     data={stageOptions}
                     isLoading={stages.isLoading}
                     isRequired

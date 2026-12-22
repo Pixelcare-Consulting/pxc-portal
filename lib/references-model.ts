@@ -13,5 +13,6 @@ export function getRefCommonModel(key: RefCommonKey, tx?: Prisma.TransactionClie
 //* uncommon references own their model and columns, so each states how to count itself
 //* keyed by REF_UNCOMMON_MAPPING's key, so a count's url comes from the mapping, not a second copy
 export const REF_UNCOMMON_COUNTERS: Record<RefUncommonKey, () => Promise<number>> = {
+  RefLeadStage: () => db.refLeadStage.count({ where: { deletedAt: null } }),
   RefOpportunityStage: () => db.refOpportunityStage.count({ where: { deletedAt: null } })
 }

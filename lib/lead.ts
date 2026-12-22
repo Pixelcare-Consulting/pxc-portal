@@ -1,9 +1,31 @@
-import type { Lead } from '@/prisma/generated/client'
+import type { Lead, Prisma } from '@/prisma/generated/client'
 import { ConvertLeadForm } from '@/schema/lead'
 import { SapBusinessPartnerBody } from '@/types/sap'
-import { DEFAULT_LEAD_ADDRESS_NAME } from '@/constants/lead'
+import { DEFAULT_LEAD_ADDRESS_NAME, LEAD_SAP_STATUS, LEAD_SAP_STATUS_FILTER_ID } from '@/constants/lead'
 import { NO_SALES_EMPLOYEE_CODE } from '@/constants/business-partner'
 import { toNullable } from '@/lib/sap/utils'
+
+export function toLeadSapStatusLabel(lead: Pick<Lead, 'cardCode' | 'convertedAt'>) {
+  if (lead.convertedAt) return LEAD_SAP_STATUS.CUSTOMER
+  return lead.cardCode ? LEAD_SAP_STATUS.SAP_LEAD : LEAD_SAP_STATUS.PORTAL_ONLY
+}
+
+const LEAD_SAP_STATUS_WHERE: Record<string, Prisma.LeadWhereInput> = {
+  [LEAD_SAP_STATUS.PORTAL_ONLY]: { cardCode: null, convertedAt: null },
+  [LEAD_SAP_STATUS.SAP_LEAD]: { cardCode: { not: null }, convertedAt: null },
+  [LEAD_SAP_STATUS.CUSTOMER]: { convertedAt: { not: null } }
+}
+
+//* sap status has no column, so its picks become a rule on the code and convert date
+export function splitSapStatusFilter(columnFilters: { id: string; value: unknown }[]) {
+  const otherFilters = columnFilters.filter((filter) => filter.id !== LEAD_SAP_STATUS_FILTER_ID)
+  const picked = columnFilters.find((filter) => filter.id === LEAD_SAP_STATUS_FILTER_ID)?.value
+  const rules = Array.isArray(picked) ? picked.map((value) => LEAD_SAP_STATUS_WHERE[value]).filter(Boolean) : []
+
+  const sapStatusWhere: Prisma.LeadWhereInput | null = rules.length > 0 ? { OR: rules } : null
+
+  return { otherFilters, sapStatusWhere }
+}
 
 type ConvertLeadSource = Pick<
   Lead,

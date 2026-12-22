@@ -614,6 +614,8 @@ model RefLeadStage {
     isActive    Boolean @default(true)
     isDefault   Boolean @default(false)
 
+    shouldCreateSapLead Boolean @default(false) //* entering this stage creates the sap lead
+
     createdAt DateTime  @default(now())
     updatedAt DateTime  @default(now()) @updatedAt
     deletedAt DateTime?
