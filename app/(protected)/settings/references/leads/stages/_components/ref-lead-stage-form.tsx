@@ -33,6 +33,7 @@ import { type RefLeadStageForm, refLeadStageFormSchema } from '@/schema/referenc
 import { REF_CODE_SEPARATOR, REF_UNCOMMON_MAPPING } from '@/constants/references'
 import { PERMISSIONS_ALLOWED_ACTIONS, PERMISSIONS_CODES } from '@/constants/permission'
 import { ColorPickerField } from '@/components/forms/color-picker-field'
+import RefOrderField from '../../../_components/ref-order-field'
 import { BadgeColor } from '@/constants/color'
 import { formatBadgeColorLabel } from '@/lib/color'
 import { Badge } from '@/components/ui/badge'
@@ -59,7 +60,6 @@ export default function RefLeadStageForm({ pageMetaData, refLeadStage }: RefLead
       name: '',
       description: '',
       color: '',
-      sortOrder: 0,
       isActive: true,
       isDefault: false,
       shouldCreateSapLead: false
@@ -245,29 +245,7 @@ export default function RefLeadStageForm({ pageMetaData, refLeadStage }: RefLead
                 </Column>
 
                 <Column md={6} lg={3}>
-                  <InputField
-                    control={form.control}
-                    name='sortOrder'
-                    label='Order'
-                    isRequired
-                    isWithAddon
-                    description='Order must be greater 1'
-                    extendedProps={{
-                      inputGroupInputProps: {
-                        type: 'number',
-                        disabled: isSystem,
-                        min: 0,
-                        step: 1,
-                        onKeyDown: (e) => {
-                          if (['.', ',', 'e', 'E', '+', '-'].includes(e.key)) e.preventDefault()
-                        }
-                      },
-                      inputGroupAddonProps: {
-                        align: 'inline-start',
-                        children: <Icons.listOrdered className='text-muted-foreground' />
-                      }
-                    }}
-                  />
+                  <RefOrderField sortOrder={refLeadStage?.sortOrder} />
                 </Column>
 
                 <Column md={6} lg={3}>

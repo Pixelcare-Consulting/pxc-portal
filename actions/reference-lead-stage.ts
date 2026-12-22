@@ -13,6 +13,7 @@ import { FilterOption } from '@/types/data-table'
 import { refLeadStageFormSchema } from '@/schema/reference-lead-stage'
 import { PERMISSIONS_ALLOWED_ACTIONS, PERMISSIONS_CODES } from '@/constants/permission'
 import { withShowDeletedAllowed } from '@/lib/authorization'
+import { getNextRefSortOrder } from '@/lib/references-model'
 
 export async function getRefLeadStages() {
   try {
@@ -187,6 +188,7 @@ export const upsertRefLeadStage = action
         const refLeadStage = await tx.refLeadStage.create({
           data: {
             ...data,
+            sortOrder: await getNextRefSortOrder('RefLeadStage', tx),
             createdBy: userCode,
             updatedBy: userCode
           }
@@ -319,9 +321,14 @@ export const restoreRefLeadStage = action
 
       if (!refLeadStage) return { error: true, status: 404, message: 'Stage not found!', action: actionTag }
 
-      await db.refLeadStage.update({
-        where: { code: parsedInput.code },
-        data: { deletedAt: null, deletedBy: null, updatedBy: ctx.userCode }
+      //* only a deleted stage goes last, a live one keeps its place
+      await db.$transaction(async (tx) => {
+        const sortOrder = refLeadStage.deletedAt ? await getNextRefSortOrder('RefLeadStage', tx) : undefined
+
+        await tx.refLeadStage.update({
+          where: { code: parsedInput.code },
+          data: { deletedAt: null, deletedBy: null, sortOrder, updatedBy: ctx.userCode }
+        })
       })
 
       return { status: 200, message: 'Stage restored successfully!', action: actionTag }

@@ -46,6 +46,16 @@ export type RefUncommonKey = (typeof REF_UNCOMMON_MODULE)[number]
 //! a reference moved here from common must keep its old url, the static folder overrides [group]/[key] at the same path
 export type RefUncommonMappingValue = RefMenuItem & { key: RefUncommonKey }
 
+//* --- reorder ---
+
+export type RefKey = RefCommonKey | RefUncommonKey
+
+//* only the columns every reference model has, so one delegate type covers common and uncommon models
+export type RefOrderDelegate = Pick<Prisma.RefIndustryDelegate, 'findMany' | 'update' | 'aggregate'>
+
+//* one row of the reorder dialog
+export type RefOrderEntry = { code: string; name: string; color: string | null; isActive: boolean }
+
 export type RefLeadStageSeed = Pick<
   RefLeadStage,
   'code' | 'name' | 'description' | 'color' | 'sortOrder' | 'isActive' | 'isSystem' | 'isDefault' | 'shouldCreateSapLead'

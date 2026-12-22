@@ -29,6 +29,7 @@ import { useDataTableServer } from '@/hooks/use-data-table-server'
 import { DEFAULT_TABLE_INITIAL_STATE } from '@/constants/data-table'
 import Header from '@/components/header'
 import { TooltipWrapper } from '@/components/tooltip-wrapper'
+import RefReorderButton from '../../../_components/ref-reorder-button'
 import ContentWrapper from '@/components/content-wrapper'
 
 import AlertModal from '@/components/alert-modal'
@@ -408,6 +409,8 @@ export default function RefLeadStageContent() {
               </Button>
             </TooltipWrapper>
           </CanView>
+
+          <RefReorderButton refKey='RefLeadStage' title={title} onSuccess={refetch} />
 
           <div className='flex max-w-full flex-wrap items-center justify-center gap-2'>
             <DataTableRefreshButton onRefresh={refreshTable} isLoading={dataTableRefLeadStageSvr.isLoading} />

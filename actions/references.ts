@@ -4,16 +4,23 @@ import z from 'zod'
 import { action, authenticationMiddleware } from '@/lib/safe-action'
 
 import { logger } from '@/lib/logger'
-import { getRefCommonModel, REF_UNCOMMON_COUNTERS } from '@/lib/references-model'
-import { refCommonFormSchema, refParamsSchema } from '@/schema/references'
-import { RefCommonKey, RefCommonOrderByWithRelationInput, RefCommonWhereInput, RefUncommonKey } from '@/types/references'
+import { getNextRefSortOrder, getRefCommonModel, getRefOrderModel, lockRefOrder, REF_UNCOMMON_COUNTERS } from '@/lib/references-model'
+import { refCommonFormSchema, refOrderParamsSchema, refParamsSchema, reorderReferencesSchema } from '@/schema/references'
+import {
+  RefCommonKey,
+  RefCommonOrderByWithRelationInput,
+  RefCommonWhereInput,
+  RefKey,
+  RefOrderEntry,
+  RefUncommonKey
+} from '@/types/references'
 import { DataTableParams, dataTableParamsSchema } from '@/schema/data-table'
 import { buildColumnFiltersWhere, buildGlobalFilterWhere, getDataTableParams } from '@/lib/data-table'
 import { PModels } from '@/types/prisma'
 import { REF_COMMON_MAPPING, REF_COMMON_MODULE, REF_DEFAULT_COMMON_MODEL, REF_UNCOMMON_MAPPING } from '@/constants/references'
 import db from '@/lib/db'
 import { FilterOption } from '@/types/data-table'
-import { PERMISSIONS_CODES } from '@/constants/permission'
+import { PERMISSIONS_ALLOWED_ACTIONS, PERMISSIONS_CODES } from '@/constants/permission'
 import { withShowDeletedAllowed } from '@/lib/authorization'
 
 export async function getRefCommons(key: RefCommonKey) {
@@ -96,6 +103,84 @@ export async function getRefCounts(): Promise<Record<string, number>> {
 
 export const getRefCountsClient = action.use(authenticationMiddleware).action(async () => getRefCounts())
 
+//* null on error, so the dialog shows Retry, not an empty list
+export async function getRefOrderEntries(key: RefKey): Promise<RefOrderEntry[] | null> {
+  try {
+    return await getRefOrderModel(key).findMany({
+      where: { deletedAt: null },
+      select: { code: true, name: true, color: true, isActive: true },
+      orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }]
+    })
+  } catch (err: any) {
+    logger.error(err, `[GET_REF_ORDER_ENTRIES_ERROR]: ${key}`)
+    return null
+  }
+}
+
+export const getRefOrderEntriesClient = action
+  .use(authenticationMiddleware)
+  .inputSchema(refOrderParamsSchema)
+  .action(async ({ ctx, parsedInput: { key } }) => {
+    if (!ctx.ability?.can(PERMISSIONS_ALLOWED_ACTIONS.EDIT, PERMISSIONS_CODES.REFERENCES)) return null
+    return getRefOrderEntries(key)
+  })
+
+export const reorderReferences = action
+  .use(authenticationMiddleware)
+  .inputSchema(reorderReferencesSchema)
+  .action(async ({ ctx, parsedInput }) => {
+    const { key, codes } = parsedInput
+    const actionTag = 'REORDER_REFERENCES'
+
+    if (!ctx.ability?.can(PERMISSIONS_ALLOWED_ACTIONS.EDIT, PERMISSIONS_CODES.REFERENCES)) {
+      return { error: true, status: 403, message: 'You are not allowed to do this!', action: actionTag }
+    }
+
+    try {
+      const isChanged = await db.$transaction(async (tx) => {
+        const model = getRefOrderModel(key, tx)
+
+        //! lock before the read, so a second save or a create waits and sees settled numbers
+        await lockRefOrder(key, tx)
+
+        const current = await model.findMany({ where: { deletedAt: null }, select: { code: true, sortOrder: true } })
+
+        //* entries added, deleted or restored meanwhile, write nothing
+        const currentCodes = new Set(current.map(({ code }) => code))
+        if (current.length !== codes.length || codes.some((code) => !currentCodes.has(code))) return true
+
+        const currentOrder = new Map(current.map(({ code, sortOrder }) => [code, sortOrder]))
+
+        //* only rows that moved, in code order
+        const moved = codes
+          .map((code, index) => ({ code, sortOrder: index + 1 }))
+          .filter(({ code, sortOrder }) => currentOrder.get(code) !== sortOrder)
+          .sort((a, b) => a.code.localeCompare(b.code))
+
+        for (const { code, sortOrder } of moved) {
+          await model.update({ where: { code }, data: { sortOrder, updatedBy: ctx.userCode } })
+        }
+
+        return false
+      })
+
+      if (isChanged) {
+        return { error: true, status: 409, message: 'The entries changed meanwhile, reopen this dialog and try again!', action: actionTag }
+      }
+
+      return { status: 200, message: 'Order updated successfully!', action: actionTag }
+    } catch (err: any) {
+      logger.error(err, `[${actionTag}_ERROR]:`)
+
+      return {
+        status: 500,
+        error: true,
+        message: err instanceof Error ? err.message : 'Something went wrong!',
+        action: actionTag
+      }
+    }
+  })
+
 export async function getDataTableRefCommonsSvr(key: RefCommonKey, params: DataTableParams) {
   const { perPage, offset, globalFilter, sorting, columnFilters, isExport, isShowDeleted } = getDataTableParams(params)
 
@@ -159,9 +244,15 @@ export const upsertRefCommon = action
   .inputSchema(refCommonFormSchema.extend(refParamsSchema.shape).extend({ originalCode: z.string().nullish() }))
   .action(async ({ ctx, parsedInput }) => {
     const { key, originalCode, ...data } = parsedInput
-    const { userCode } = ctx
+    const { userCode, ability } = ctx
     const actionTag = 'UPSERT_REF_COMMON'
     const isCreate = !originalCode
+
+    const requiredAction = isCreate ? PERMISSIONS_ALLOWED_ACTIONS.CREATE : PERMISSIONS_ALLOWED_ACTIONS.EDIT
+
+    if (!ability?.can(requiredAction, PERMISSIONS_CODES.REFERENCES)) {
+      return { error: true, status: 403, message: 'You are not allowed to do this!', action: actionTag }
+    }
 
     try {
       const model = getRefCommonModel(key)
@@ -224,6 +315,7 @@ export const upsertRefCommon = action
         const refCommon = await txModel.create({
           data: {
             ...data,
+            sortOrder: await getNextRefSortOrder(key, tx),
             createdBy: userCode,
             updatedBy: userCode
           }
@@ -259,6 +351,10 @@ export const toggleDefaultRefCommon = action
   .action(async ({ ctx, parsedInput }) => {
     const { key, code, isDefault } = parsedInput
     const actionTag = 'TOGGLE_DEFAULT_REF_COMMON'
+
+    if (!ctx.ability?.can(PERMISSIONS_ALLOWED_ACTIONS.EDIT, PERMISSIONS_CODES.REFERENCES)) {
+      return { error: true, status: 403, message: 'You are not allowed to do this!', action: actionTag }
+    }
 
     try {
       const model = getRefCommonModel(key)
@@ -309,6 +405,11 @@ export const deleteRefCommon = action
   .inputSchema(z.object({ code: z.string() }).extend(refParamsSchema.shape))
   .action(async ({ ctx, parsedInput }) => {
     const actionTag = 'DELETE_REF_COMMON'
+
+    if (!ctx.ability?.can(PERMISSIONS_ALLOWED_ACTIONS.DELETE, PERMISSIONS_CODES.REFERENCES)) {
+      return { error: true, status: 403, message: 'You are not allowed to do this!', action: actionTag }
+    }
+
     try {
       const model = getRefCommonModel(parsedInput.key)
 
@@ -338,6 +439,11 @@ export const restoreRefCommon = action
   .inputSchema(z.object({ code: z.string() }).extend(refParamsSchema.shape))
   .action(async ({ ctx, parsedInput }) => {
     const actionTag = 'RESTORE_REF_COMMON'
+
+    if (!ctx.ability?.can(PERMISSIONS_ALLOWED_ACTIONS.RESTORE, PERMISSIONS_CODES.REFERENCES)) {
+      return { error: true, status: 403, message: 'You are not allowed to do this!', action: actionTag }
+    }
+
     try {
       const model = getRefCommonModel(parsedInput.key)
 
@@ -345,7 +451,15 @@ export const restoreRefCommon = action
 
       if (!refCommon) return { error: true, status: 404, message: 'Reference not found!', action: actionTag }
 
-      await model.update({ where: { code: parsedInput.code }, data: { deletedAt: null, deletedBy: null, updatedBy: ctx.userCode } })
+      //* only a deleted entry goes last, a live one keeps its place
+      await db.$transaction(async (tx) => {
+        const sortOrder = refCommon.deletedAt ? await getNextRefSortOrder(parsedInput.key, tx) : undefined
+
+        await getRefCommonModel(parsedInput.key, tx).update({
+          where: { code: parsedInput.code },
+          data: { deletedAt: null, deletedBy: null, sortOrder, updatedBy: ctx.userCode }
+        })
+      })
 
       return { status: 200, message: 'Reference restored successfully!', action: actionTag }
     } catch (err: any) {

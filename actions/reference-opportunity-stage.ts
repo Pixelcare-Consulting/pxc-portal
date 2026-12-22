@@ -11,8 +11,9 @@ import { action, authenticationMiddleware } from '@/lib/safe-action'
 import { Prisma } from '@/prisma/generated/client'
 import { FilterOption } from '@/types/data-table'
 import { refOpportunityStageFormSchema } from '@/schema/reference-opportunity-stage'
-import { PERMISSIONS_CODES } from '@/constants/permission'
+import { PERMISSIONS_ALLOWED_ACTIONS, PERMISSIONS_CODES } from '@/constants/permission'
 import { withShowDeletedAllowed } from '@/lib/authorization'
+import { getNextRefSortOrder } from '@/lib/references-model'
 
 export async function getRefOpportunityStages() {
   try {
@@ -116,9 +117,15 @@ export const upsertRefOpportunityStage = action
   .inputSchema(refOpportunityStageFormSchema.extend({ originalCode: z.string().nullish() }))
   .action(async ({ ctx, parsedInput }) => {
     const { originalCode, ...data } = parsedInput
-    const { userCode } = ctx
+    const { userCode, ability } = ctx
     const actionTag = 'UPSERT_REF_OPPORTUNITY_STAGE'
     const isCreate = !originalCode
+
+    const requiredAction = isCreate ? PERMISSIONS_ALLOWED_ACTIONS.CREATE : PERMISSIONS_ALLOWED_ACTIONS.EDIT
+
+    if (!ability?.can(requiredAction, PERMISSIONS_CODES.REFERENCES)) {
+      return { error: true, status: 403, message: 'You are not allowed to do this!', action: actionTag }
+    }
 
     try {
       const existingRefOpportunityStage = await db.refOpportunityStage.findFirst({
@@ -185,6 +192,7 @@ export const upsertRefOpportunityStage = action
         const refOpportunityStage = await tx.refOpportunityStage.create({
           data: {
             ...data,
+            sortOrder: await getNextRefSortOrder('RefOpportunityStage', tx),
             createdBy: userCode,
             updatedBy: userCode
           }
@@ -225,6 +233,10 @@ export const toggleDefaultRefOpportunityStage = action
   .action(async ({ ctx, parsedInput }) => {
     const { code, isDefault } = parsedInput
     const actionTag = 'TOGGLE_DEFAULT_REF_OPPORTUNITY_STAGE'
+
+    if (!ctx.ability?.can(PERMISSIONS_ALLOWED_ACTIONS.EDIT, PERMISSIONS_CODES.REFERENCES)) {
+      return { error: true, status: 403, message: 'You are not allowed to do this!', action: actionTag }
+    }
 
     try {
       const refOpportunityStage = await db.refOpportunityStage.findUnique({ where: { code } })
@@ -271,6 +283,11 @@ export const deleteRefOpportunityStage = action
   .inputSchema(z.object({ code: z.string() }))
   .action(async ({ ctx, parsedInput }) => {
     const actionTag = 'DELETE_REF_OPPORTUNITY_STAGE'
+
+    if (!ctx.ability?.can(PERMISSIONS_ALLOWED_ACTIONS.DELETE, PERMISSIONS_CODES.REFERENCES)) {
+      return { error: true, status: 403, message: 'You are not allowed to do this!', action: actionTag }
+    }
+
     try {
       const refOpportunityStage = await db.refOpportunityStage.findUnique({ where: { code: parsedInput.code } })
 
@@ -298,14 +315,24 @@ export const restoreRefOpportunityStage = action
   .inputSchema(z.object({ code: z.string() }))
   .action(async ({ ctx, parsedInput }) => {
     const actionTag = 'RESTORE_REF_OPPORTUNITY_STAGE'
+
+    if (!ctx.ability?.can(PERMISSIONS_ALLOWED_ACTIONS.RESTORE, PERMISSIONS_CODES.REFERENCES)) {
+      return { error: true, status: 403, message: 'You are not allowed to do this!', action: actionTag }
+    }
+
     try {
       const refOpportunityStage = await db.refOpportunityStage.findUnique({ where: { code: parsedInput.code } })
 
       if (!refOpportunityStage) return { error: true, status: 404, message: 'Stage not found!', action: actionTag }
 
-      await db.refOpportunityStage.update({
-        where: { code: parsedInput.code },
-        data: { deletedAt: null, deletedBy: null, updatedBy: ctx.userCode }
+      //* only a deleted stage goes last, a live one keeps its place
+      await db.$transaction(async (tx) => {
+        const sortOrder = refOpportunityStage.deletedAt ? await getNextRefSortOrder('RefOpportunityStage', tx) : undefined
+
+        await tx.refOpportunityStage.update({
+          where: { code: parsedInput.code },
+          data: { deletedAt: null, deletedBy: null, sortOrder, updatedBy: ctx.userCode }
+        })
       })
 
       return { status: 200, message: 'Stage restored successfully!', action: actionTag }

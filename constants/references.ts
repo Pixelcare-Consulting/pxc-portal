@@ -150,6 +150,11 @@ export const REF_COMMON_MODELS = {
   RefCalendarEventType: 'refCalendarEventType'
 } as const satisfies Record<RefCommonKey, keyof Prisma.TransactionClient>
 
+export const REF_UNCOMMON_MODELS = {
+  RefLeadStage: 'refLeadStage',
+  RefOpportunityStage: 'refOpportunityStage'
+} as const satisfies Record<RefUncommonKey, keyof Prisma.TransactionClient>
+
 //* matches separators at the start or end, so a name ending in punctuation keeps no dangling one
 const REF_CODE_TRIM_REGEX = new RegExp(`^[${REF_CODE_SEPARATOR}]+|[${REF_CODE_SEPARATOR}]+$`, 'g')
 

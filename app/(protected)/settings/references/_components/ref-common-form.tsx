@@ -37,6 +37,7 @@ import { ColorPickerField } from '@/components/forms/color-picker-field'
 import { BadgeColor } from '@/constants/color'
 import { formatBadgeColorLabel } from '@/lib/color'
 import { Badge } from '@/components/ui/badge'
+import RefOrderField from './ref-order-field'
 
 type RefCommonFormProps = {
   pageMetaData: PageMetadata
@@ -61,7 +62,6 @@ export default function RefCommonForm({ pageMetaData, refCommonKey, refCommon }:
       name: '',
       description: '',
       color: '',
-      sortOrder: 0,
       isActive: true,
       isDefault: false
     }),
@@ -247,29 +247,7 @@ export default function RefCommonForm({ pageMetaData, refCommonKey, refCommon }:
                 </Column>
 
                 <Column md={6} lg={3}>
-                  <InputField
-                    control={form.control}
-                    name='sortOrder'
-                    label='Order'
-                    isRequired
-                    isWithAddon
-                    description='Order must be greater 1'
-                    extendedProps={{
-                      inputGroupInputProps: {
-                        type: 'number',
-                        disabled: isSystem,
-                        min: 0,
-                        step: 1,
-                        onKeyDown: (e) => {
-                          if (['.', ',', 'e', 'E', '+', '-'].includes(e.key)) e.preventDefault()
-                        }
-                      },
-                      inputGroupAddonProps: {
-                        align: 'inline-start',
-                        children: <Icons.listOrdered className='text-muted-foreground' />
-                      }
-                    }}
-                  />
+                  <RefOrderField sortOrder={refCommon?.sortOrder} />
                 </Column>
 
                 <Column md={6} lg={3}>

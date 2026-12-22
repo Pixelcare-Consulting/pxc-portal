@@ -285,6 +285,8 @@ Stimulsoft reports live in the `Report` table, the `.mrt` JSON in `data`. Admins
 - **Per request.** The root layout and sign-in page call `await connection()`. Without it the build bakes the settings in and a save never shows.
 - **System references.** Seeded rows with `isSystem: true` are the ones the code depends on, so they can't be deleted. Their code is fixed, and the upsert actions reject a change. The lead stage `CONVERTED` is read by code through `LEAD_STAGE_CODES`. System lead stages can't turn on `shouldCreateSapLead`. Closed won and Closed lost also lock status and probability, because closing logic reads the stage's `status` (`WON`/`LOST`), never its code. Any other stage with status Won or Lost closes an opportunity the same way.
 - **References.** They live under `/settings/references`, and `/settings/references` itself redirects to the References tab. A save that keeps the code only refreshes. A new or renamed code only replaces the URL, because a refresh right after it cancels the navigation.
+- **Reference order.** Only the Reorder dialog on each list sets `sortOrder`, through `reorderReferences`. The forms show Order read-only. A new or restored entry goes last through `getNextRefSortOrder`. The save returns 409 if an entry was added, deleted or restored while the dialog was open. A new reference model also needs an entry in `REF_COMMON_MODELS` or `REF_UNCOMMON_MODELS`, which `getRefOrderModel` reads.
+- **Reference permissions.** Every reference change checks `p-references` on the server, and the reorder needs `edit`. The plain reads stay open to any signed-in user, because pickers on other forms load them.
 
 ## Superpowers plugin in this repo
 

@@ -35,6 +35,7 @@ import { OPPORTUNITY_STATUS_OPTIONS } from '@/lib/opportunity'
 import { ComboboxField } from '@/components/forms/combobox-field'
 import { PERMISSIONS_ALLOWED_ACTIONS, PERMISSIONS_CODES } from '@/constants/permission'
 import { ColorPickerField } from '@/components/forms/color-picker-field'
+import RefOrderField from '../../../_components/ref-order-field'
 import { BadgeColor } from '@/constants/color'
 import { formatBadgeColorLabel } from '@/lib/color'
 import { Badge } from '@/components/ui/badge'
@@ -63,7 +64,6 @@ export default function RefOpportunityStageForm({ pageMetaData, refOpportunitySt
       color: '',
       probability: 0,
       status: 'OPEN' as const,
-      sortOrder: 0,
       isActive: true,
       isDefault: false
     }),
@@ -286,29 +286,7 @@ export default function RefOpportunityStageForm({ pageMetaData, refOpportunitySt
                 </Column>
 
                 <Column md={6} lg={3}>
-                  <InputField
-                    control={form.control}
-                    name='sortOrder'
-                    label='Order'
-                    isRequired
-                    isWithAddon
-                    description='Order must be greater 1'
-                    extendedProps={{
-                      inputGroupInputProps: {
-                        type: 'number',
-                        disabled: isSystem,
-                        min: 0,
-                        step: 1,
-                        onKeyDown: (e) => {
-                          if (['.', ',', 'e', 'E', '+', '-'].includes(e.key)) e.preventDefault()
-                        }
-                      },
-                      inputGroupAddonProps: {
-                        align: 'inline-start',
-                        children: <Icons.listOrdered className='text-muted-foreground' />
-                      }
-                    }}
-                  />
+                  <RefOrderField sortOrder={refCommon?.sortOrder} />
                 </Column>
 
                 <Column md={6} lg={3}>
