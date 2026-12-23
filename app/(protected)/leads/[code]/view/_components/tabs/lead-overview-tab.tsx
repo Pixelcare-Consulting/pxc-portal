@@ -52,6 +52,12 @@ export default function LeadOverviewTab({ lead, opportunities }: LeadOverviewTab
           </Column>
 
           <Column md={6} lg={3}>
+            <ReadOnlyField title='Legacy ID' value={lead.legacyCode ?? ''}>
+              {lead.legacyCode && <Copy value={lead.legacyCode} />}
+            </ReadOnlyField>
+          </Column>
+
+          <Column md={6} lg={3}>
             <ReadOnlyField title='Name' value={lead.name} />
           </Column>
 

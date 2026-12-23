@@ -1,14 +1,15 @@
 import { getCurrentUserWithAbility } from '@/actions/user'
 import { getRefCommonOptions } from '@/actions/references'
-import { getRefLeadStageOptions } from '@/actions/reference-lead-stage'
+import { getRefLeadStageOptions, getRefLeadStages } from '@/actions/reference-lead-stage'
 import { PERMISSIONS_ALLOWED_ACTIONS, PERMISSIONS_CODES } from '@/constants/permission'
 import { authorizePage } from '@/lib/authorization'
 import ContentContainer from '../_components/content-container'
 import LeadContent from './_components/lead-content'
 
 export default async function LeadsPage() {
-  const [currentUserWithAbility, stageOptions, sourceOptions, priorityOptions, industryOptions] = await Promise.all([
+  const [currentUserWithAbility, stages, stageOptions, sourceOptions, priorityOptions, industryOptions] = await Promise.all([
     getCurrentUserWithAbility(),
+    getRefLeadStages(),
     getRefLeadStageOptions(),
     getRefCommonOptions('RefSource'),
     getRefCommonOptions('RefPriority'),
@@ -20,7 +21,12 @@ export default async function LeadsPage() {
 
   return (
     <ContentContainer>
-      <LeadContent options={{ stage: stageOptions, source: sourceOptions, priority: priorityOptions, industry: industryOptions }} />
+      <LeadContent
+        options={{ stage: stageOptions, source: sourceOptions, priority: priorityOptions, industry: industryOptions }}
+        userCode={currentUserWithAbility?.userCode ?? null}
+        dbCode={currentUserWithAbility?.dbCode ?? null}
+        isDefaultStageInSap={!!stages.find((stage) => stage.isDefault)?.shouldCreateSapLead}
+      />
     </ContentContainer>
   )
 }

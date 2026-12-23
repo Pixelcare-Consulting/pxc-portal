@@ -244,6 +244,19 @@ An activity is a task or an event, either on an opportunity or general with no o
 - **All day.** Same as Activities. The browser runs `normalizeAllDayRange` before every save.
 - **Permissions.** Show deleted needs `restore` on the server too. Export needs `export` but is only hidden in the UI, since it writes the rows already loaded. The details box's Open activity link needs `p-activities` view.
 
+## Imports
+
+Leads import from `.xlsx` on the list page, ported from LIS. Import only adds records and never updates one.
+
+- **Parts.** [components/import-modal.tsx](components/import-modal.tsx) is shared. Each module adds a small wrapper (`lead-import-modal.tsx`) that passes its action, headers, template path and batch size.
+- **Columns map by position.** Nothing checks the header text. Keep the column map in [constants/import.ts](constants/import.ts), the row schema and the template in the same order. The schema keys are the header labels, so a Zod issue path is the field the error table shows.
+- **Permission.** The `import` action guards the button and the server action.
+- **Leads save one row at a time.** `importLeads` in [actions/lead.ts](actions/lead.ts) takes 10 rows per call and checks every code first. When the row's stage has `shouldCreateSapLead`, SAP goes first, then Postgres. If Postgres fails, `undoSapLead` removes the SAP lead and the row is listed. Don't wrap the batch in a transaction, SAP can't roll back.
+- **Legacy ID.** `Lead.legacyCode` is the ID from the old system, unique per company and stored uppercase. Import and the lead form both set it, and both check it is free. A deleted lead still holds its ID.
+- **Last result.** `useLastImport` keeps the last result that had errors in localStorage, per module, company and user.
+- **Templates.** `public/import-templates/<module>-import-template.xlsx`, sheet `IMPORT_TEMPLATE`. Yellow headers are required and gray are optional. Every cell is text, so leading zeros survive. Each header has a note in the `Required / Type / Values` format, in Excel's default color, sized to its text. The note says when a code comes from SAP.
+- **Adding one.** A column map, a row and batch schema, an `import<Entity>` action, a wrapper modal, the Import button before Export, a template, then `pnpm db:update-permission`.
+
 ## File attachments
 
 - **Where the files are.** On a flydrive disk at `STORAGE_PATH` (default `../pxc-portal-storage`), outside the project so uploads stay out of the dev watcher and the build. [lib/storage.ts](lib/storage.ts) owns it: `getDisk`, `getActiveDiskName`, `generateAttachmentKey`.

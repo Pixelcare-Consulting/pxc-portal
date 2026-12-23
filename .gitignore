@@ -48,3 +48,5 @@ prisma/generated
 # agent skills mirrored from .claude/skills by the shadcn skill installer
 /.agents
 /.superpowers
+# local import test files
+/test-import-template
