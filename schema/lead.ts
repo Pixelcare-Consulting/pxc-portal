@@ -1,13 +1,16 @@
 import { z } from 'zod'
 
-import { optionalNumber } from '@/schema/common'
+import { optionalNumber, optionalString } from '@/schema/common'
 import { optionalEmail, optionalText } from '@/schema/business-partner'
+import { importCode, importText, toImportBatchSchema } from '@/schema/import'
+import { LEAD_IMPORT_BATCH_SIZE } from '@/constants/import'
 
 const optionalCode = z.string().trim().nullish()
 
 export const leadFormSchema = z.object({
   code: z.number(), //* -1 on create
   name: z.string().trim().min(1, 'Name is required').max(100, 'Must be at most 100 characters'),
+  legacyCode: optionalText(50),
   contactName: optionalText(50),
   contactPosition: optionalText(90),
   tel1: optionalText(20),
@@ -81,5 +84,46 @@ export const convertLeadFormSchema = z
 
 export const leadCodeSchema = z.object({ code: z.number() })
 
+//* keys are the sheet headers, so an issue path is already the field label
+export const leadImportRowSchema = z.object({
+  //! uppercased, so case never splits a duplicate
+  Legacy_ID: z
+    .string()
+    .trim()
+    .min(1, 'Legacy ID is required')
+    .max(50, 'Must be at most 50 characters')
+    .transform((value) => value.toUpperCase()),
+  Name: z.string().trim().min(1, 'Name is required').max(100, 'Must be at most 100 characters'),
+  Contact_Name: importText(50),
+  Contact_Position: importText(90),
+  Tel_1: importText(20),
+  Tel_2: importText(20),
+  Mobile_Phone: importText(50),
+  Email: importText(100).pipe(z.email('E-Mail is invalid').nullable()),
+  Website: importText(100),
+  Address_Name: importText(50),
+  Street: importText(100),
+  Block: importText(100),
+  City: importText(100),
+  Country_Code: importCode,
+  State_Code: importCode,
+  Zip_Code: importText(20),
+  Industry_Code: importCode,
+  Source_Code: importCode,
+  Priority_Code: importCode,
+  Contact_Method_Code: importCode,
+  Stage_Code: importCode,
+  Handled_By_Username: optionalString.transform((value) => value?.toLowerCase() ?? null),
+  Sales_Employee_Code: optionalString
+    .refine((value) => value === null || /^[1-9]\d{0,8}$/.test(value), { message: 'Sales Employee Code must be a whole number' })
+    .transform((value) => (value ? Number(value) : null)),
+  Freelance_Partner: importText(100),
+  Main_Problem: optionalString,
+  Remarks: optionalString
+})
+
+export const leadImportBatchSchema = toImportBatchSchema(LEAD_IMPORT_BATCH_SIZE)
+
+export type LeadImportRow = z.infer<typeof leadImportRowSchema>
 export type LeadForm = z.infer<typeof leadFormSchema>
 export type ConvertLeadForm = z.infer<typeof convertLeadFormSchema>

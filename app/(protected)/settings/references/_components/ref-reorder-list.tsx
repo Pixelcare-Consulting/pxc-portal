@@ -1,12 +1,13 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { DragDropProvider, PointerSensor } from '@dnd-kit/react'
 import { AutoScroller, Feedback } from '@dnd-kit/dom'
 import { useSortable } from '@dnd-kit/react/sortable'
 import { defaultRangeExtractor, useVirtualizer } from '@tanstack/react-virtual'
 
 import { Badge } from '@/components/ui/badge'
+import { ScrollArea } from '@/components/ui/scroll-area'
 import { Icons } from '@/components/icons'
 import { cn } from '@/lib/utils'
 import { moveEntry } from '@/lib/references'
@@ -30,7 +31,12 @@ type RefReorderListProps = {
 
 //* a virtual list that reorders by drag or by keyboard
 export default function RefReorderList({ entries, isDisabled, onChange, onMovingChange }: RefReorderListProps) {
-  const parentRef = useRef<HTMLDivElement>(null)
+  const parentRef = useRef<HTMLElement | null>(null)
+
+  //* the viewport scrolls, not the ScrollArea itself
+  const setScrollArea = useCallback((node: HTMLDivElement | null) => {
+    parentRef.current = node?.querySelector<HTMLElement>('[data-slot="scroll-area-viewport"]') ?? null
+  }, [])
 
   //* the order before the current move, put back on cancel
   const startEntriesRef = useRef<RefOrderEntry[]>(entries)
@@ -240,7 +246,7 @@ export default function RefReorderList({ entries, isDisabled, onChange, onMoving
       onDragMove={handleDragMove}
       onDragEnd={handleDragEnd}
     >
-      <div ref={parentRef} className='max-h-[60vh] overflow-y-auto rounded-md border'>
+      <ScrollArea ref={setScrollArea} className='rounded-md border' viewPortClassName='max-h-[60vh] [&>div]:block!' type='auto'>
         <div className='relative w-full' style={{ height: virtualizer.getTotalSize() }}>
           {virtualizer.getVirtualItems().map((virtualRow) => {
             const entry = entries[virtualRow.index]
@@ -270,7 +276,7 @@ export default function RefReorderList({ entries, isDisabled, onChange, onMoving
             <div
               ref={ghostRef}
               aria-hidden
-              className='bg-card ring-primary pointer-events-none absolute top-0 left-0 z-20 flex w-full cursor-grabbing items-center gap-3 rounded-md px-2 text-sm shadow-lg ring-2 will-change-transform'
+              className='bg-card ring-primary pointer-events-none absolute top-0 left-0 z-20 flex w-full cursor-grabbing items-center gap-3 rounded-md pr-4 pl-2 text-sm shadow-lg ring-2 will-change-transform'
               style={{ height: ROW_HEIGHT, transform: `translateY(${ghostTopRef.current}px)` }}
             >
               <Icons.gripVertical className='text-foreground size-6 shrink-0 p-1' />
@@ -284,7 +290,7 @@ export default function RefReorderList({ entries, isDisabled, onChange, onMoving
             </div>
           )}
         </div>
-      </div>
+      </ScrollArea>
 
       <p aria-live='polite' className='sr-only'>
         {announcement}
@@ -317,7 +323,7 @@ function RefReorderRow({ entry, index, isDisabled, isMoving, isPlaceholder, onKe
     <div
       ref={ref}
       className={cn(
-        'bg-card flex h-full items-center gap-3 border-b px-2 text-sm transition-colors',
+        'bg-card flex h-full items-center gap-3 border-b pr-4 pl-2 text-sm transition-colors',
         isMoving && 'bg-primary/10 ring-primary relative z-10 ring-2 ring-inset',
         //* the gap the dragged entry drops into
         isPlaceholder && 'bg-primary/5 *:invisible'

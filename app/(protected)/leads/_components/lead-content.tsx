@@ -28,6 +28,7 @@ import DataTableColumnFilterWrapper from '@/components/data-table/data-table-col
 import DataTableShowDeletedToggle from '@/components/data-table/data-table-show-deleted-toggle'
 import DataTableRefreshButton from '@/components/data-table/data-table-refresh-button'
 import DataTableExportButton from '@/components/data-table/data-table-export-button'
+import DataTableImportButton from '@/components/data-table/data-table-import-button'
 import { Icons } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -39,6 +40,7 @@ import CanView from '@/components/rbac/can-view'
 import RelationLink from '@/components/relation-link'
 import { useDataTableServer } from '@/hooks/use-data-table-server'
 import { useConfirmAction } from '@/hooks/use-confirm-action'
+import { useDisclosure } from '@/hooks/use-disclosure'
 import { dateFilterFn, getSoftDeletedRowClassName, multiSelectFilterFn } from '@/lib/data-table'
 import { toBadgeVariant } from '@/lib/color'
 import { formatDate } from '@/lib/utils'
@@ -58,15 +60,21 @@ import { KanbanStage } from '@/types/kanban'
 import LeadStageUpdateForm from './lead-stage-update-form'
 import ConvertLeadDialog from './convert-lead-dialog'
 import LeadKanbanCard from './lead-kanban-card'
+import LeadImportModal from './lead-import-modal'
 
 type LeadContentProps = {
   options: { stage: FilterOption[]; source: FilterOption[]; priority: FilterOption[]; industry: FilterOption[] }
+  userCode: number | null
+  dbCode: string | null
+  isDefaultStageInSap: boolean
 }
 
 type LeadTarget = { code: number; name: string; cardCode?: string | null }
 
-export default function LeadContent({ options }: LeadContentProps) {
+export default function LeadContent({ options, userCode, dbCode, isDefaultStageInSap }: LeadContentProps) {
   const router = useRouter()
+
+  const importModal = useDisclosure()
 
   const DATA_TABLE_UNIQUE_KEY = 'leads'
 
@@ -175,6 +183,7 @@ export default function LeadContent({ options }: LeadContentProps) {
       cell: ({ row: { original } }) => <DataTableNumberCell value={original.code} highlight={table.getState().globalFilter} />,
       meta: { title: 'ID', exportValue: (row) => row.code }
     },
+    textColumn('legacyCode', 'Legacy ID'),
     textColumn('name', 'Name'),
     textColumn('contactName', 'Contact'),
     textColumn('email', 'Email'),
@@ -467,6 +476,10 @@ export default function LeadContent({ options }: LeadContentProps) {
               />
             </CanView>
 
+            <CanView subject={PERMISSIONS_CODES.LEADS} action={PERMISSIONS_ALLOWED_ACTIONS.IMPORT}>
+              <DataTableImportButton onImport={importModal.onOpen} />
+            </CanView>
+
             <CanView subject={PERMISSIONS_CODES.LEADS} action={PERMISSIONS_ALLOWED_ACTIONS.EXPORT}>
               <DataTableExportButton onExport={handleExport} isLoading={dataTableLeadsSvrExport.isExecuting} />
             </CanView>
@@ -561,6 +574,15 @@ export default function LeadContent({ options }: LeadContentProps) {
           }}
         />
       )}
+
+      <LeadImportModal
+        isOpen={importModal.isOpen}
+        userCode={userCode}
+        dbCode={dbCode}
+        isDefaultStageInSap={isDefaultStageInSap}
+        onClose={importModal.onClose}
+        onImported={refetchView}
+      />
 
       <AlertModal
         isOpen={deleteConfirm.isOpen}

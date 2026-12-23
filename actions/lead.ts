@@ -7,10 +7,13 @@ import { Prisma } from '@/prisma/generated/client'
 import { PModels } from '@/types/prisma'
 import { DataTableParams, dataTableParamsSchema } from '@/schema/data-table'
 import { buildColumnFiltersWhere, buildGlobalFilterWhere, buildOrderBy, getDataTableParams } from '@/lib/data-table'
-import { convertLeadFormSchema, leadCodeSchema, leadFormSchema } from '@/schema/lead'
+import { convertLeadFormSchema, leadCodeSchema, leadFormSchema, leadImportBatchSchema, LeadImportRow, leadImportRowSchema } from '@/schema/lead' // prettier-ignore
 import { PERMISSIONS_ALLOWED_ACTIONS, PERMISSIONS_CODES } from '@/constants/permission'
 import { LEAD_SAP_TRANSACTION_TIMEOUT, LEAD_STAGE_CODES } from '@/constants/lead'
-import { sapFetch } from '@/lib/sap/service-layer'
+import { IMPORT_GENERAL_FIELD, IMPORT_GENERIC_ERROR_ENTRY, LEAD_IMPORT_COLUMNS } from '@/constants/import'
+import { ImportError, ImportErrorEntry } from '@/types/import'
+import { getStatesByCountry } from '@/actions/business-partner'
+import { sapFetch, sapFetchLookup } from '@/lib/sap/service-layer'
 import { createSapLead, SapCallError, undoSapLead } from '@/lib/sap/business-partner'
 import { toSapFailure } from '@/lib/sap/utils'
 import { splitSapStatusFilter, toConvertLeadBody } from '@/lib/lead'
@@ -81,7 +84,7 @@ function buildLeadsWhere(dbCode: string, params: KanbanBoardParams, baseWhere: P
   //* global filter
   if (globalFilter) {
     const filter = buildGlobalFilterWhere<typeof modelName>(globalFilter, {
-      stringFields: ['name', 'contactName', 'email', 'mobilePhone', 'cardCode', 'salesPersonName'],
+      stringFields: ['name', 'contactName', 'email', 'mobilePhone', 'cardCode', 'legacyCode', 'salesPersonName'],
       numericFields: ['code'],
       relationFields: [
         { relation: 'stage', fields: ['name'] },
@@ -161,9 +164,7 @@ export const getDataTableLeadPickerSvrClient = action
   .use(authenticationMiddleware)
   .use(tenantMiddleware)
   .inputSchema(dataTableParamsSchema)
-  .action(async ({ ctx, parsedInput }) =>
-    getDataTableLeadsSvr(ctx.dbCode, { ...parsedInput, isShowDeleted: false }, { convertedAt: null })
-  )
+  .action(async ({ ctx, parsedInput }) => getDataTableLeadsSvr(ctx.dbCode, { ...parsedInput, isShowDeleted: false }, { convertedAt: null }))
 
 //* every stage column with its first page and its total
 export async function getKanbanLeadsSvr(dbCode: string, params: KanbanBoardParams): Promise<KanbanColumn<LeadWithInclude>[]> {
@@ -260,6 +261,9 @@ export const upsertLead = action
     //* blank text is stored as null
     const data = Object.fromEntries(Object.entries(form).map(([key, value]) => [key, value === '' ? null : value])) as typeof form
 
+    //* stored uppercase, so case never splits a duplicate
+    data.legacyCode = data.legacyCode?.toUpperCase() ?? null
+
     //* set once sap took the rename, so a failed commit can put the old name back
     let renamed: { cardCode: string; previousName: string } | null = null
 
@@ -269,6 +273,19 @@ export const upsertLead = action
 
       if (missingReference) {
         return { status: 400, error: true, message: 'Some picked options no longer exist!', action: actionTag, paths: [missingReference] }
+      }
+
+      //* check if legacy id already exists, a deleted lead still holds its id
+      if (data.legacyCode) {
+        const existingLegacyCode = await db.lead.findFirst({
+          where: { dbCode, legacyCode: data.legacyCode, ...(!isCreate && { code: { not: code } }) },
+          select: { code: true }
+        })
+
+        if (existingLegacyCode) {
+          const message = 'Legacy ID already exists!'
+          return { status: 409, error: true, message, action: actionTag, paths: [{ field: 'legacyCode', message }] }
+        }
       }
 
       //* update lead
@@ -334,6 +351,12 @@ export const upsertLead = action
           return { status: 500, error: true, message: `Could not save the lead, and SAP lead ${sapLead.cardCode} could not be removed. Delete it in SAP before trying again.`, action: actionTag } // prettier-ignore
         }
 
+        //* another save can take the id after the check
+        if (err?.code === 'P2002') {
+          const message = 'Legacy ID already exists!'
+          return { status: 409, error: true, message, action: actionTag, paths: [{ field: 'legacyCode', message }] }
+        }
+
         return {
           status: 500,
           error: true,
@@ -358,7 +381,324 @@ export const upsertLead = action
 
       logger.error(err, `[${actionTag}_ERROR]:`)
 
+      //* another save can take the id after the check
+      if (err?.code === 'P2002') {
+        const message = 'Legacy ID already exists!'
+        return { status: 409, error: true, message, action: actionTag, paths: [{ field: 'legacyCode', message }] }
+      }
+
       return { status: 500, error: true, message: err instanceof Error ? err.message : 'Something went wrong!', action: actionTag }
+    }
+  })
+
+export const importLeads = action
+  .use(authenticationMiddleware)
+  .use(tenantMiddleware)
+  .inputSchema(leadImportBatchSchema)
+  .action(async ({ ctx, parsedInput }) => {
+    const { rows } = parsedInput
+    const { dbCode, userCode, ability } = ctx
+    const actionTag = 'IMPORT_LEADS'
+
+    const errors: ImportError[] = []
+
+    //* check import permission
+    if (!ability?.can(PERMISSIONS_ALLOWED_ACTIONS.IMPORT, PERMISSIONS_CODES.LEADS)) {
+      const message = 'You are not allowed to import leads!'
+
+      for (const row of rows) {
+        errors.push({ rowNumber: row.rowNumber, row: row.values, entries: [{ field: IMPORT_GENERAL_FIELD, message }] })
+      }
+
+      return { status: 403, error: true, message, action: actionTag, data: { imported: 0, errors } }
+    }
+
+    const parsedRows: { rowNumber: number; values: Record<string, string>; data: LeadImportRow }[] = []
+
+    for (const row of rows) {
+      const result = leadImportRowSchema.safeParse(row.values)
+
+      //* check required fields and formats
+      if (!result.success) {
+        const entries = result.error.issues.map((issue) => ({
+          field: String(issue.path[0] ?? IMPORT_GENERAL_FIELD),
+          message: issue.message
+        }))
+
+        errors.push({ rowNumber: row.rowNumber, row: row.values, entries })
+        continue
+      }
+
+      parsedRows.push({ ...row, data: result.data })
+    }
+
+    const validRows: typeof parsedRows = []
+    let imported = 0
+
+    try {
+      //* only countries with a state to check
+      const stateCountryCodes = [...new Set(parsedRows.filter((row) => row.data.State_Code).map((row) => row.data.Country_Code))]
+
+      //* get existing legacy ids, codes and sap lookups
+      //* a deleted lead still holds its legacy id, sap is only asked when a row needs it
+      const [leads, stages, industries, sources, priorities, contactMethods, users, countries, salesPersons, states] = await Promise.all([
+        db.lead.findMany({
+          where: { dbCode, legacyCode: { in: parsedRows.map((row) => row.data.Legacy_ID) } },
+          select: { legacyCode: true }
+        }),
+        db.refLeadStage.findMany({
+          where: { deletedAt: null, isActive: true },
+          select: { code: true, isDefault: true, shouldCreateSapLead: true },
+          orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }]
+        }),
+        db.refIndustry.findMany({
+          where: { code: { in: parsedRows.flatMap((row) => row.data.Industry_Code ?? []) }, deletedAt: null, isActive: true },
+          select: { code: true }
+        }),
+        db.refSource.findMany({
+          where: { code: { in: parsedRows.flatMap((row) => row.data.Source_Code ?? []) }, deletedAt: null, isActive: true },
+          select: { code: true }
+        }),
+        db.refPriority.findMany({
+          where: { code: { in: parsedRows.flatMap((row) => row.data.Priority_Code ?? []) }, deletedAt: null, isActive: true },
+          select: { code: true }
+        }),
+        db.refContactMethod.findMany({
+          where: { code: { in: parsedRows.flatMap((row) => row.data.Contact_Method_Code ?? []) }, deletedAt: null, isActive: true },
+          select: { code: true }
+        }),
+        db.user.findMany({
+          where: {
+            username: { in: parsedRows.flatMap((row) => row.data.Handled_By_Username ?? []), mode: 'insensitive' },
+            deletedAt: null,
+            isActive: true
+          },
+          select: { code: true, username: true }
+        }),
+        parsedRows.some((row) => row.data.Country_Code)
+          ? sapFetchLookup(dbCode, 'countries.list', { query: { $select: 'Code,Name' } })
+          : [],
+        parsedRows.some((row) => row.data.Sales_Employee_Code)
+          ? sapFetchLookup(dbCode, 'salesPersons.list', { query: { $select: 'SalesEmployeeCode,SalesEmployeeName,Active' } })
+          : [],
+        Promise.all(stateCountryCodes.map((country) => getStatesByCountry(dbCode, country))).then((lists) => lists.flat())
+      ])
+
+      const takenLegacyCodes = new Set(leads.map((lead) => lead.legacyCode))
+      const stagesByCode = new Map(stages.map((stage) => [stage.code, stage]))
+      const defaultStageCode = stages.find((stage) => stage.isDefault)?.code ?? null
+      const industryCodes = new Set(industries.map((ref) => ref.code))
+      const sourceCodes = new Set(sources.map((ref) => ref.code))
+      const priorityCodes = new Set(priorities.map((ref) => ref.code))
+      const contactMethodCodes = new Set(contactMethods.map((ref) => ref.code))
+      const userCodes = new Map(users.map((user) => [user.username.toLowerCase(), user.code]))
+      const countryCodes = new Set(countries.map((country) => country.Code))
+      const stateCodes = new Set(states.map((state) => `${state.Country}:${state.Code}`))
+      const salesPersonsByCode = new Map(salesPersons.map((person) => [person.SalesEmployeeCode, person]))
+
+      for (const row of parsedRows) {
+        const entries: ImportErrorEntry[] = []
+        const {
+          Legacy_ID,
+          Stage_Code,
+          Industry_Code,
+          Source_Code,
+          Priority_Code,
+          Contact_Method_Code,
+          Handled_By_Username,
+          Country_Code,
+          State_Code,
+          Sales_Employee_Code
+        } = row.data
+
+        const stageCode = Stage_Code ?? defaultStageCode
+        const salesPerson = Sales_Employee_Code ? salesPersonsByCode.get(Sales_Employee_Code) : undefined
+
+        //* check if legacy id already exists
+        if (takenLegacyCodes.has(Legacy_ID)) entries.push({ field: LEAD_IMPORT_COLUMNS.legacyCode, message: 'Legacy ID already exists' })
+
+        //* check if a stage is set
+        if (!stageCode) entries.push({ field: LEAD_IMPORT_COLUMNS.stageCode, message: 'No default stage is set, enter a stage code' })
+
+        //* check if stage is converted, a lead converts through its own dialog
+        if (stageCode === LEAD_STAGE_CODES.CONVERTED) {
+          entries.push({ field: LEAD_IMPORT_COLUMNS.stageCode, message: 'Use Convert to Customer instead' })
+        }
+
+        //* check if stage exists
+        if (stageCode && stageCode !== LEAD_STAGE_CODES.CONVERTED && !stagesByCode.has(stageCode)) {
+          entries.push({ field: LEAD_IMPORT_COLUMNS.stageCode, message: 'Stage not found' })
+        }
+
+        //* check if industry exists
+        if (Industry_Code && !industryCodes.has(Industry_Code)) {
+          entries.push({ field: LEAD_IMPORT_COLUMNS.industryCode, message: 'Industry not found' })
+        }
+
+        //* check if source exists
+        if (Source_Code && !sourceCodes.has(Source_Code)) {
+          entries.push({ field: LEAD_IMPORT_COLUMNS.sourceCode, message: 'Source not found' })
+        }
+
+        //* check if priority exists
+        if (Priority_Code && !priorityCodes.has(Priority_Code)) {
+          entries.push({ field: LEAD_IMPORT_COLUMNS.priorityCode, message: 'Priority not found' })
+        }
+
+        //* check if contact method exists
+        if (Contact_Method_Code && !contactMethodCodes.has(Contact_Method_Code)) {
+          entries.push({ field: LEAD_IMPORT_COLUMNS.preferredContactMethodCode, message: 'Contact method not found' })
+        }
+
+        //* check if handled by user exists and is active
+        if (Handled_By_Username && !userCodes.has(Handled_By_Username)) {
+          entries.push({ field: LEAD_IMPORT_COLUMNS.handledByCode, message: 'User not found or inactive' })
+        }
+
+        //* check if sap countries loaded, an empty list means the lookup failed
+        if (Country_Code && countryCodes.size === 0) {
+          entries.push({ field: LEAD_IMPORT_COLUMNS.country, message: 'Could not load SAP countries, try again' })
+        }
+
+        //* check if country exists in sap
+        if (Country_Code && countryCodes.size > 0 && !countryCodes.has(Country_Code)) {
+          entries.push({ field: LEAD_IMPORT_COLUMNS.country, message: 'Country not found in SAP' })
+        }
+
+        //* check if country is set with a state
+        if (State_Code && !Country_Code) {
+          entries.push({ field: LEAD_IMPORT_COLUMNS.country, message: 'Country Code is required with a State Code' })
+        }
+
+        //* check if state exists in sap for the country
+        if (State_Code && Country_Code && countryCodes.has(Country_Code) && !stateCodes.has(`${Country_Code}:${State_Code}`)) {
+          entries.push({ field: LEAD_IMPORT_COLUMNS.state, message: 'State not found in SAP for this country' })
+        }
+
+        //* check if sap sales employees loaded, an empty list means the lookup failed
+        if (Sales_Employee_Code && salesPersonsByCode.size === 0) {
+          entries.push({ field: LEAD_IMPORT_COLUMNS.salesPersonCode, message: 'Could not load the SAP sales employees, try again' })
+        }
+
+        //* check if sales employee exists in sap
+        if (Sales_Employee_Code && salesPersonsByCode.size > 0 && !salesPerson) {
+          entries.push({ field: LEAD_IMPORT_COLUMNS.salesPersonCode, message: 'Sales employee not found in SAP' })
+        }
+
+        //* check if sales employee is active
+        if (salesPerson && salesPerson.Active !== 'tYES') {
+          entries.push({ field: LEAD_IMPORT_COLUMNS.salesPersonCode, message: 'Sales employee is inactive in SAP' })
+        }
+
+        //* if errors array is not empty, then push to errors
+        if (entries.length > 0) {
+          errors.push({ rowNumber: row.rowNumber, row: row.values, entries })
+          continue
+        }
+
+        //* claim it so a later row in this batch reads as a duplicate
+        takenLegacyCodes.add(Legacy_ID)
+        validRows.push(row)
+      }
+
+      //* one row at a time, sap cannot roll back a batch
+      for (const row of validRows) {
+        const { data } = row
+        const stageCode = (data.Stage_Code ?? defaultStageCode)!
+        let cardCode: string | null = null
+
+        try {
+          if (stagesByCode.get(stageCode)?.shouldCreateSapLead) {
+            const sapLead = await createSapLead(dbCode, data.Name)
+
+            if (!sapLead.ok) {
+              const entries = [{ field: IMPORT_GENERAL_FIELD, message: sapLead.message }]
+
+              errors.push({ rowNumber: row.rowNumber, row: row.values, entries })
+              continue
+            }
+
+            cardCode = sapLead.cardCode
+          }
+
+          await db.lead.create({
+            data: {
+              dbCode,
+              cardCode,
+              stageCode,
+              legacyCode: data.Legacy_ID,
+              name: data.Name,
+              contactName: data.Contact_Name,
+              contactPosition: data.Contact_Position,
+              tel1: data.Tel_1,
+              tel2: data.Tel_2,
+              mobilePhone: data.Mobile_Phone,
+              email: data.Email,
+              website: data.Website,
+              addressName: data.Address_Name,
+              street: data.Street,
+              block: data.Block,
+              city: data.City,
+              state: data.State_Code,
+              zipCode: data.Zip_Code,
+              country: data.Country_Code,
+              industryCode: data.Industry_Code,
+              sourceCode: data.Source_Code,
+              priorityCode: data.Priority_Code,
+              preferredContactMethodCode: data.Contact_Method_Code,
+              handledByCode: data.Handled_By_Username ? userCodes.get(data.Handled_By_Username) : userCode,
+              salesPersonCode: data.Sales_Employee_Code,
+              salesPersonName: data.Sales_Employee_Code ? salesPersonsByCode.get(data.Sales_Employee_Code)?.SalesEmployeeName : null,
+              freelancePartner: data.Freelance_Partner,
+              mainProblemToSolve: data.Main_Problem,
+              remark: data.Remarks,
+              createdBy: userCode,
+              updatedBy: userCode
+            }
+          })
+
+          imported++
+        } catch (err: any) {
+          logger.error(err, `[${actionTag}_ERROR]:`)
+
+          //* another import can take the id after the check
+          const entries: ImportErrorEntry[] = [
+            err?.code === 'P2002'
+              ? { field: LEAD_IMPORT_COLUMNS.legacyCode, message: 'Legacy ID already exists' }
+              : IMPORT_GENERIC_ERROR_ENTRY
+          ]
+
+          //* undo the sap lead so a retry does not make a duplicate
+          if (cardCode && !(await undoSapLead(dbCode, cardCode, actionTag))) {
+            entries.push({ field: IMPORT_GENERAL_FIELD, message: `SAP lead ${cardCode} could not be removed. Delete it in SAP before trying again.` }) // prettier-ignore
+          }
+
+          errors.push({ rowNumber: row.rowNumber, row: row.values, entries })
+        }
+      }
+
+      return {
+        status: 200,
+        error: false,
+        message: `${imported} of ${rows.length} leads imported`,
+        action: actionTag,
+        data: { imported, errors }
+      }
+    } catch (err: any) {
+      logger.error(err, `[${actionTag}_ERROR]:`)
+
+      //* only the lookups can land here, so nothing was saved
+      for (const row of parsedRows) {
+        errors.push({ rowNumber: row.rowNumber, row: row.values, entries: [IMPORT_GENERIC_ERROR_ENTRY] })
+      }
+
+      return {
+        status: 500,
+        error: true,
+        message: err instanceof Error ? err.message : 'Something went wrong!',
+        action: actionTag,
+        data: { imported, errors }
+      }
     }
   })
 

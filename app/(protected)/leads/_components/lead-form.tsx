@@ -53,6 +53,7 @@ function toRefOptions(rows: RefRecord[], current?: RefRecord | null) {
 const EMPTY_LEAD: Omit<LeadForm, 'stageCode' | 'priorityCode' | 'handledByCode'> = {
   code: -1,
   name: '',
+  legacyCode: '',
   contactName: '',
   contactPosition: '',
   tel1: '',
@@ -315,6 +316,10 @@ export default function LeadForm({ pageMetaData, lead, currentUserCode }: LeadFo
                     description={lead?.cardCode ? `Also the name of SAP lead ${lead.cardCode}` : undefined}
                     isRequired
                   />
+                </Column>
+
+                <Column md={6} lg={3}>
+                  <InputField control={form.control} name='legacyCode' label='Legacy ID' description='ID from the old system' />
                 </Column>
 
                 <Column md={6} lg={3}>

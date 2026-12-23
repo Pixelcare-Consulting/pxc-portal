@@ -13,7 +13,7 @@ import { FilterOption } from '@/types/data-table'
 import { refLeadStageFormSchema } from '@/schema/reference-lead-stage'
 import { PERMISSIONS_ALLOWED_ACTIONS, PERMISSIONS_CODES } from '@/constants/permission'
 import { withShowDeletedAllowed } from '@/lib/authorization'
-import { getNextRefSortOrder } from '@/lib/references-model'
+import { getNextRefSortOrder, lockRefOrder } from '@/lib/references-model'
 
 export async function getRefLeadStages() {
   try {
@@ -291,7 +291,15 @@ export const deleteRefLeadStage = action
 
       if (refLeadStage.isSystem) return { error: true, status: 403, message: 'System stages cannot be deleted!', action: actionTag }
 
-      await db.refLeadStage.update({ where: { code: parsedInput.code }, data: { deletedAt: new Date(), deletedBy: ctx.userCode } })
+      await db.$transaction(async (tx) => {
+        //! waits for a running reorder, so its entries can't change midway
+        await lockRefOrder('RefLeadStage', tx)
+
+        await tx.refLeadStage.update({
+          where: { code: parsedInput.code },
+          data: { deletedAt: new Date(), deletedBy: ctx.userCode }
+        })
+      })
 
       return { status: 200, message: 'Stage deleted successfully!', action: actionTag }
     } catch (err: any) {
@@ -321,9 +329,13 @@ export const restoreRefLeadStage = action
 
       if (!refLeadStage) return { error: true, status: 404, message: 'Stage not found!', action: actionTag }
 
-      //* only a deleted stage goes last, a live one keeps its place
       await db.$transaction(async (tx) => {
-        const sortOrder = refLeadStage.deletedAt ? await getNextRefSortOrder('RefLeadStage', tx) : undefined
+        //! lock before the read, a second restore must see the first one
+        const nextSortOrder = await getNextRefSortOrder('RefLeadStage', tx)
+        const current = await tx.refLeadStage.findUnique({ where: { code: parsedInput.code }, select: { deletedAt: true } })
+
+        //* only a deleted stage goes last, a live one keeps its place
+        const sortOrder = current?.deletedAt ? nextSortOrder : undefined
 
         await tx.refLeadStage.update({
           where: { code: parsedInput.code },

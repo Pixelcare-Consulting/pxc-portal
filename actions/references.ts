@@ -419,7 +419,15 @@ export const deleteRefCommon = action
 
       if (refCommon.isSystem) return { error: true, status: 403, message: 'System references cannot be deleted!', action: actionTag }
 
-      await model.update({ where: { code: parsedInput.code }, data: { deletedAt: new Date(), deletedBy: ctx.userCode } })
+      await db.$transaction(async (tx) => {
+        //! waits for a running reorder, so its entries can't change midway
+        await lockRefOrder(parsedInput.key, tx)
+
+        await getRefCommonModel(parsedInput.key, tx).update({
+          where: { code: parsedInput.code },
+          data: { deletedAt: new Date(), deletedBy: ctx.userCode }
+        })
+      })
 
       return { status: 200, message: 'Reference deleted successfully!', action: actionTag }
     } catch (err: any) {
@@ -451,11 +459,17 @@ export const restoreRefCommon = action
 
       if (!refCommon) return { error: true, status: 404, message: 'Reference not found!', action: actionTag }
 
-      //* only a deleted entry goes last, a live one keeps its place
       await db.$transaction(async (tx) => {
-        const sortOrder = refCommon.deletedAt ? await getNextRefSortOrder(parsedInput.key, tx) : undefined
+        const txModel = getRefCommonModel(parsedInput.key, tx)
 
-        await getRefCommonModel(parsedInput.key, tx).update({
+        //! lock before the read, a second restore must see the first one
+        const nextSortOrder = await getNextRefSortOrder(parsedInput.key, tx)
+        const current = await txModel.findUnique({ where: { code: parsedInput.code }, select: { deletedAt: true } })
+
+        //* only a deleted entry goes last, a live one keeps its place
+        const sortOrder = current?.deletedAt ? nextSortOrder : undefined
+
+        await txModel.update({
           where: { code: parsedInput.code },
           data: { deletedAt: null, deletedBy: null, sortOrder, updatedBy: ctx.userCode }
         })

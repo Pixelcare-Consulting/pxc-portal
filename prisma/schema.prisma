@@ -300,9 +300,10 @@ model Lead {
     id                         String    @id @default(cuid())
     code                       Int       @unique @default(autoincrement())
     dbCode                     String
+    legacyCode                 String? //* old system id, stored uppercase
     name                       String
     contactName                String?
-    contactPosition            String?
+    contactPosition           String?
     tel1                       String?
     tel2                       String?
     mobilePhone                String?
@@ -349,6 +350,7 @@ model Lead {
     stageUpdates           LeadStageUpdate[]
     calendarEvents         CalendarEvent[]
 
+    @@unique([dbCode, legacyCode])
     @@index([dbCode])
     @@index([stageCode])
     @@index([dbCode, stageCode, stageChangedAt]) //* kanban columns
