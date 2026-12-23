@@ -13,7 +13,7 @@ import { FilterOption } from '@/types/data-table'
 import { refOpportunityStageFormSchema } from '@/schema/reference-opportunity-stage'
 import { PERMISSIONS_ALLOWED_ACTIONS, PERMISSIONS_CODES } from '@/constants/permission'
 import { withShowDeletedAllowed } from '@/lib/authorization'
-import { getNextRefSortOrder } from '@/lib/references-model'
+import { getNextRefSortOrder, lockRefOrder } from '@/lib/references-model'
 
 export async function getRefOpportunityStages() {
   try {
@@ -295,7 +295,15 @@ export const deleteRefOpportunityStage = action
 
       if (refOpportunityStage.isSystem) return { error: true, status: 403, message: 'System stages cannot be deleted!', action: actionTag }
 
-      await db.refOpportunityStage.update({ where: { code: parsedInput.code }, data: { deletedAt: new Date(), deletedBy: ctx.userCode } })
+      await db.$transaction(async (tx) => {
+        //! waits for a running reorder, so its entries can't change midway
+        await lockRefOrder('RefOpportunityStage', tx)
+
+        await tx.refOpportunityStage.update({
+          where: { code: parsedInput.code },
+          data: { deletedAt: new Date(), deletedBy: ctx.userCode }
+        })
+      })
 
       return { status: 200, message: 'Stage deleted successfully!', action: actionTag }
     } catch (err: any) {
@@ -325,9 +333,13 @@ export const restoreRefOpportunityStage = action
 
       if (!refOpportunityStage) return { error: true, status: 404, message: 'Stage not found!', action: actionTag }
 
-      //* only a deleted stage goes last, a live one keeps its place
       await db.$transaction(async (tx) => {
-        const sortOrder = refOpportunityStage.deletedAt ? await getNextRefSortOrder('RefOpportunityStage', tx) : undefined
+        //! lock before the read, a second restore must see the first one
+        const nextSortOrder = await getNextRefSortOrder('RefOpportunityStage', tx)
+        const current = await tx.refOpportunityStage.findUnique({ where: { code: parsedInput.code }, select: { deletedAt: true } })
+
+        //* only a deleted stage goes last, a live one keeps its place
+        const sortOrder = current?.deletedAt ? nextSortOrder : undefined
 
         await tx.refOpportunityStage.update({
           where: { code: parsedInput.code },
